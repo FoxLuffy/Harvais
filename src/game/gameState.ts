@@ -18,8 +18,9 @@ import type {
   WallHitEvent,
 } from '../engine/physics';
 import { computeEnemyIntent, createEnemy, createHeroes, nextEntityId } from './entities';
-import { STAGE_NL, t } from './i18n';
-import { cloneStageBlueprint, STAGE_BLUEPRINTS } from './maps';
+import { rollWorldEvent } from './events';
+import { SKILL_NL, STAGE_NL, t } from './i18n';
+import { cloneStageBlueprint } from './maps';
 import {
   ENGINE_MOD_CATALOG,
   getAscensionMultipliers,
@@ -29,14 +30,16 @@ import {
   saveMetaProgress,
 } from './meta';
 import { ArenaRenderer } from './renderer';
-import { rollDraftChoices } from './skills';
+import { getSkillById, rollDraftChoices, SKILL_POOL } from './skills';
 import { PROLOGUE_STORY, STAGE_STORIES } from './story';
 import type {
   AfterimageEntity,
   ArenaObstacle,
   BiomeId,
+  BonusCogOrb,
   EnemyEntity,
   ExhaustNode,
+  ExitGate,
   FloatingText,
   HeroEntity,
   HeroId,
@@ -55,6 +58,12 @@ import type {
   TrajectoryResult,
   Vec2,
 } from './types';
+import {
+  buildExitArenaPegsAndOrbs,
+  buildExitGatesForNode,
+  generateActMap,
+  getMapNode,
+} from './worldMap';
 
 export type UIListener = () => void;
 
@@ -65,6 +74,8 @@ export class HarvaisGame {
   public heroes: HeroEntity[] = [];
   public enemies: EnemyEntity[] = [];
   public obstacles: ArenaObstacle[] = [];
+  public exitGates: ExitGate[] = [];
+  public bonusOrbs: BonusCogOrb[] = [];
   public afterimages: AfterimageEntity[] = [];
   public exhaustNodes: ExhaustNode[] = [];
   public paintedWalls: PaintedWallSegment[] = [];
@@ -94,6 +105,9 @@ export class HarvaisGame {
   private totalBouncesThisTurn = 0;
   private tagTeamActiveThisTurn = false;
   private resonanceCooldown = 0;
+  private exitLaunchInFlight = false;
+  private exitGateTransitioning = false;
+  private mapReturnScreen: RunState['screen'] = 'playing';
 
   // Pointer / Slingshot Aim state
   private pointerDown = false;
@@ -182,6 +196,14 @@ export class HarvaisGame {
         resonanceDone: false,
         pigmentDone: false,
       },
+      worldMap: null,
+      actIndex: 0,
+      currentNodeType: 'combat',
+      pendingPostDraftExit: false,
+      activeEvent: null,
+      eventResultText: null,
+      treasureCogsAwarded: 0,
+      usedEventIds: [],
     };
   }
 
@@ -285,9 +307,13 @@ export class HarvaisGame {
     this.run = this.createInitialRunState();
     this.run.screen = 'playing';
     this.run.ascension = this.meta.selectedAscension;
+    this.run.actIndex = 0;
+    this.run.worldMap = generateActMap(0);
+    this.run.currentNodeType = 'combat';
+
     const { harv, ais } = createHeroes(this.meta);
     this.heroes = [harv, ais];
-    this.loadStage(0, false);
+    this.loadStage(0, false, false);
 
     if (this.meta.showStory) {
       const seq = isFirstRun ? PROLOGUE_STORY : STAGE_STORIES[0];
@@ -297,6 +323,34 @@ export class HarvaisGame {
       }
     }
     this.emitUI();
+  }
+
+  public openWorldMap(): void {
+    if (!this.run.worldMap || this.run.tutorial.active) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    if (this.run.screen !== 'world_map') {
+      this.mapReturnScreen = this.run.screen;
+    }
+    this.run.screen = 'world_map';
+    this.emitUI();
+  }
+
+  public closeWorldMap(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.screen = this.mapReturnScreen;
+    this.emitUI();
+  }
+
+  public startNextActFromMap(): void {
+    if (!this.run.worldMap) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    const startNode = getMapNode(this.run.worldMap, this.run.worldMap.currentNodeId);
+    if (startNode) {
+      this.enterMapNode(startNode.id);
+    }
   }
 
   public startTutorial(): void {
@@ -370,7 +424,8 @@ export class HarvaisGame {
   }
 
   public selectHero(heroId: HeroId): void {
-    if (this.run.phase !== 'aim' || this.run.activeStory) return;
+    const canSwitch = this.run.phase === 'aim' || (this.run.phase === 'exit_select' && !this.exitLaunchInFlight);
+    if (!canSwitch || this.run.activeStory) return;
     if (this.run.selectedHero === heroId) return;
 
     // Mandatory alternation check!
@@ -416,14 +471,325 @@ export class HarvaisGame {
     this.run.skills[skillId] = (this.run.skills[skillId] ?? 0) + 1;
     this.run.draftChoices = [];
 
-    const nextStage = this.run.stageIndex + 1;
-    if (nextStage >= STAGE_BLUEPRINTS.length) {
-      this.triggerVictory();
+    // Boss defeated? Advance to next Act World Map or Victory!
+    if (this.run.currentNodeType === 'boss') {
+      if (this.run.actIndex >= 2) {
+        this.triggerVictory();
+        return;
+      }
+      this.run.actIndex++;
+      this.run.worldMap = generateActMap(this.run.actIndex);
+      this.run.currentNodeType = 'combat';
+      this.run.screen = 'world_map';
+      this.mapReturnScreen = 'playing';
+      this.emitUI();
       return;
     }
 
+    // Open Peglin-style Exit Gates so player bounces into their next World Map node!
+    this.run.pendingPostDraftExit = false;
+    this.enterExitSelectPhase();
+  }
+
+  public enterExitSelectPhase(): void {
+    if (!this.run.worldMap) return;
+    const curNode = getMapNode(this.run.worldMap, this.run.worldMap.currentNodeId);
+    if (!curNode || curNode.nextIds.length === 0) {
+      this.triggerVictory();
+      return;
+    }
+    curNode.cleared = true;
+
     this.run.screen = 'playing';
-    this.loadStage(nextStage);
+    this.run.phase = 'exit_select';
+    this.run.inspectedEnemyId = null;
+    this.run.lockedHero = null; // Either hero can take the Peglin exit shot!
+    this.exitLaunchInFlight = false;
+    this.exitGateTransitioning = false;
+
+    this.enemies = [];
+    this.afterimages = [];
+    this.exhaustNodes = [];
+    this.paintedWalls = [];
+
+    this.exitGates = buildExitGatesForNode(this.run.worldMap, curNode.id);
+    const { pegs, orbs } = buildExitArenaPegsAndOrbs(this.exitGates.length);
+    this.obstacles = pegs;
+    this.bonusOrbs = orbs;
+
+    // Position launching hero cleanly at bottom center, partner cheering to the side
+    const launcher = this.getHero(this.run.selectedHero) ?? this.heroes[0];
+    const partner = this.heroes.find((h) => h.id !== launcher.id);
+    if (launcher) {
+      launcher.x = 270;
+      launcher.y = 720;
+      launcher.vx = 0;
+      launcher.vy = 0;
+      launcher.angle = -Math.PI / 2;
+      launcher.bounces = 0;
+      launcher.maxBounces = 16;
+    }
+    if (partner) {
+      partner.x = 112;
+      partner.y = 755;
+      partner.vx = 0;
+      partner.vy = 0;
+      partner.angle = -Math.PI / 3;
+      partner.bounces = 0;
+      partner.maxBounces = 16;
+    }
+
+    this.showBanner(
+      t(this.meta.language, 'exitBannerTitle'),
+      t(this.meta.language, 'exitBannerSub')
+    );
+    this.emitUI();
+  }
+
+  public enterMapNode(nodeId: string): void {
+    if (!this.run.worldMap) return;
+    const node = getMapNode(this.run.worldMap, nodeId);
+    if (!node) return;
+
+    this.run.worldMap.currentNodeId = node.id;
+    node.visited = true;
+    this.run.currentNodeType = node.type;
+    this.exitGates = [];
+    this.bonusOrbs = [];
+    this.exitLaunchInFlight = false;
+    this.exitGateTransitioning = false;
+
+    const actBase = this.run.actIndex * 3;
+    if (node.type === 'combat') {
+      this.run.screen = 'playing';
+      this.loadStage(actBase + node.stageVariant, true, false);
+    } else if (node.type === 'elite') {
+      this.run.screen = 'playing';
+      this.loadStage(actBase + 1, false, true);
+    } else if (node.type === 'boss') {
+      this.run.screen = 'playing';
+      this.loadStage(actBase + 2, true, false);
+    } else if (node.type === 'event') {
+      const ev = rollWorldEvent(this.run.usedEventIds);
+      this.run.usedEventIds.push(ev.id);
+      this.run.activeEvent = ev;
+      this.run.eventResultText = null;
+      this.run.screen = 'event';
+    } else if (node.type === 'rest') {
+      this.run.eventResultText = null;
+      this.run.screen = 'rest';
+    } else if (node.type === 'treasure') {
+      const cogMult = 1 + getUpgradeLevel(this.meta, 'aether_magnet') * 0.15;
+      const bonus = Math.round((38 + this.run.actIndex * 14) * cogMult);
+      this.run.treasureCogsAwarded = bonus;
+      this.run.cogsEarnedThisRun += bonus;
+      this.meta.cogs += bonus;
+      saveMetaProgress(this.meta);
+      sfx.playStageClear();
+      this.run.screen = 'treasure';
+    }
+    this.emitUI();
+  }
+
+  public chooseEventOption(choiceId: string): void {
+    const ev = this.run.activeEvent;
+    if (!ev || this.run.eventResultText) return;
+    const choice = ev.choices.find((c) => c.id === choiceId);
+    if (!choice) return;
+    if (choice.costCogs && this.meta.cogs < choice.costCogs) return;
+
+    sfx.unlock();
+    sfx.playStageClear();
+    const lang = this.meta.language;
+
+    if (choice.costCogs) {
+      this.meta.cogs -= choice.costCogs;
+      saveMetaProgress(this.meta);
+    }
+
+    const grantCogs = (amt: number) => {
+      this.meta.cogs += amt;
+      this.run.cogsEarnedThisRun += amt;
+      saveMetaProgress(this.meta);
+      return amt;
+    };
+
+    const grantRandomSkill = (rarityFilter?: 'rare' | 'legendary' | 'any'): string => {
+      const pool = SKILL_POOL.filter((s) => {
+        if ((this.run.skills[s.id] ?? 0) >= s.maxStacks) return false;
+        if (s.unlockCost && !this.meta.unlockedRelics.includes(s.id)) return false;
+        if (rarityFilter === 'rare') return s.rarity === 'rare' || s.rarity === 'legendary';
+        return true;
+      });
+      const picked = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : SKILL_POOL[0];
+      this.run.skills[picked.id] = (this.run.skills[picked.id] ?? 0) + 1;
+      return lang === 'nl' && SKILL_NL[picked.id] ? SKILL_NL[picked.id].name : picked.name;
+    };
+
+    const upgradeOwnedSkill = (): { name: string; lvl: number; wasNew: boolean } => {
+      const ownedIds = Object.keys(this.run.skills).filter((id) => {
+        const def = getSkillById(id);
+        return def && (this.run.skills[id] ?? 0) < def.maxStacks;
+      });
+      if (ownedIds.length === 0) {
+        const name = grantRandomSkill('any');
+        return { name, lvl: 1, wasNew: true };
+      }
+      const id = ownedIds[Math.floor(Math.random() * ownedIds.length)];
+      this.run.skills[id] = (this.run.skills[id] ?? 0) + 1;
+      const def = getSkillById(id)!;
+      const name = lang === 'nl' && SKILL_NL[id] ? SKILL_NL[id].name : def.name;
+      return { name, lvl: this.run.skills[id], wasNew: false };
+    };
+
+    const takeEventHp = (amt: number) => {
+      this.run.partyHp = Math.max(1, this.run.partyHp - amt);
+    };
+
+    switch (choiceId) {
+      case 'drink_coolant': {
+        this.run.partyMaxHp += 10;
+        const heal = Math.round(this.run.partyMaxHp * 0.35);
+        this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + heal);
+        this.run.eventResultText = t(lang, 'eventCoolantRes', { heal });
+        break;
+      }
+      case 'dip_tires': {
+        takeEventHp(12);
+        const skill = grantRandomSkill('rare');
+        this.run.eventResultText = t(lang, 'eventDipRes', { skill });
+        break;
+      }
+      case 'salvage_cart':
+      case 'politely_leave':
+      case 'harvest_cogs':
+      case 'safe_tip':
+      case 'bottle_ink': {
+        const mapAmt: Record<string, number> = {
+          salvage_cart: 35,
+          politely_leave: 20,
+          harvest_cogs: 40,
+          safe_tip: 18,
+          bottle_ink: 32,
+        };
+        const gained = grantCogs(mapAmt[choiceId] ?? 25);
+        this.run.eventResultText = t(lang, 'eventCogsRes', { cogs: gained });
+        break;
+      }
+      case 'duplicate_skill': {
+        const res = upgradeOwnedSkill();
+        this.run.eventResultText = res.wasNew
+          ? t(lang, 'eventDupEmptyRes', { skill: res.name })
+          : t(lang, 'eventDupRes', { skill: res.name, lvl: res.lvl });
+        break;
+      }
+      case 'forge_pass': {
+        this.run.partyShield += 22;
+        this.run.rerollsLeft += 1;
+        this.run.eventResultText = t(lang, 'eventPassRes');
+        break;
+      }
+      case 'strip_pistons':
+      case 'pray_momentum': {
+        takeEventHp(14);
+        this.run.activeEvent = null;
+        this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, choiceId === 'pray_momentum');
+        this.run.pendingPostDraftExit = true;
+        this.run.screen = 'draft';
+        this.emitUI();
+        return;
+      }
+      case 'patch_armor': {
+        this.run.partyShield += 12;
+        const before = this.run.partyHp;
+        this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + 28);
+        this.run.eventResultText = t(lang, 'eventHealRes', { heal: Math.max(0, this.run.partyHp - before) });
+        break;
+      }
+      case 'high_stakes': {
+        if (Math.random() < 0.65) {
+          const cogs = grantCogs(65);
+          const skill = grantRandomSkill('rare');
+          this.run.eventResultText = t(lang, 'eventWonDice', { cogs, skill });
+        } else {
+          this.run.eventResultText = t(lang, 'eventLostDice');
+        }
+        break;
+      }
+      case 'immerse_palette': {
+        takeEventHp(10);
+        const skill = grantRandomSkill('any');
+        this.run.eventResultText = t(lang, 'eventDipRes', { skill });
+        break;
+      }
+      case 'wash_wounds': {
+        const before = this.run.partyHp;
+        this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + 30);
+        this.run.eventResultText = t(lang, 'eventHealRes', { heal: Math.max(0, this.run.partyHp - before) });
+        break;
+      }
+      case 'offer_cogs': {
+        this.run.partyHp = this.run.partyMaxHp;
+        this.run.eventResultText = t(lang, 'eventFullHealRes');
+        break;
+      }
+    }
+
+    this.emitUI();
+  }
+
+  public finishEventToExit(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.activeEvent = null;
+    this.run.eventResultText = null;
+    this.enterExitSelectPhase();
+  }
+
+  public chooseRestAction(action: 'heal' | 'upgrade' | 'scavenge'): void {
+    if (this.run.eventResultText) return;
+    sfx.unlock();
+    sfx.playStageClear();
+    const lang = this.meta.language;
+
+    if (action === 'heal') {
+      const amt = Math.round(this.run.partyMaxHp * 0.5);
+      const before = this.run.partyHp;
+      this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + amt);
+      this.run.eventResultText = t(lang, 'eventHealRes', { heal: Math.max(0, this.run.partyHp - before) });
+    } else if (action === 'upgrade') {
+      const ownedIds = Object.keys(this.run.skills).filter((id) => {
+        const def = getSkillById(id);
+        return def && (this.run.skills[id] ?? 0) < def.maxStacks;
+      });
+      if (ownedIds.length > 0) {
+        const id = ownedIds[Math.floor(Math.random() * ownedIds.length)];
+        this.run.skills[id] = (this.run.skills[id] ?? 0) + 1;
+        const def = getSkillById(id)!;
+        const name = lang === 'nl' && SKILL_NL[id] ? SKILL_NL[id].name : def.name;
+        this.run.eventResultText = t(lang, 'eventDupRes', { skill: name, lvl: this.run.skills[id] });
+      } else {
+        const choices = rollDraftChoices(this.run.skills, this.meta, false);
+        const picked = choices[0] ?? SKILL_POOL[0];
+        this.run.skills[picked.id] = 1;
+        const name = lang === 'nl' && SKILL_NL[picked.id] ? SKILL_NL[picked.id].name : picked.name;
+        this.run.eventResultText = t(lang, 'eventDupEmptyRes', { skill: name });
+      }
+    } else {
+      this.meta.cogs += 45;
+      this.run.cogsEarnedThisRun += 45;
+      saveMetaProgress(this.meta);
+      this.run.eventResultText = t(lang, 'eventCogsRes', { cogs: 45 });
+    }
+    this.emitUI();
+  }
+
+  public claimTreasureDraft(): void {
+    sfx.unlock();
+    sfx.playStageClear();
+    this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, true);
+    this.run.pendingPostDraftExit = true;
+    this.run.screen = 'draft';
     this.emitUI();
   }
 
@@ -451,7 +817,7 @@ export class HarvaisGame {
   // STAGE SETUP
   // =========================================================
 
-  private loadStage(stageIndex: number, showStoryCutIn = true): void {
+  private loadStage(stageIndex: number, showStoryCutIn = true, isEliteNode = false): void {
     this.run.stageIndex = stageIndex;
     this.run.phase = 'aim';
     this.run.turnNumber = 1;
@@ -461,6 +827,8 @@ export class HarvaisGame {
     this.run.lastLaunchedHero = null;
     this.run.lockedHero = null; // Turn 1 of each stage: pick either Harv or Ais to lead!
     this.run.tagTeamReady = false;
+    this.exitGates = [];
+    this.bonusOrbs = [];
 
     this.currentStage = cloneStageBlueprint(stageIndex);
     this.obstacles = this.currentStage.obstacles;
@@ -494,9 +862,9 @@ export class HarvaisGame {
       ais.active = true;
     }
 
-    // Spawn enemies + Ascension extra elite promotions
+    // Spawn enemies + Ascension / Elite node promotions
     const asc = getAscensionMultipliers(this.run.ascension);
-    let elitePromotions = asc.extraElites;
+    let elitePromotions = asc.extraElites + (isEliteNode ? 2 : 0);
     this.enemies = this.currentStage.spawns.map((s) => {
       let makeElite = Boolean(s.isElite);
       if (!makeElite && elitePromotions > 0 && !this.currentStage.isBoss) {
@@ -521,9 +889,11 @@ export class HarvaisGame {
     this.applyTurnStartEffects();
 
     const nlStage = this.meta.language === 'nl' ? STAGE_NL[stageIndex] : undefined;
-    const label = nlStage?.stageLabel ?? this.currentStage.stageLabel;
+    const label = isEliteNode ? '💀 ELITE' : nlStage?.stageLabel ?? this.currentStage.stageLabel;
     const title = nlStage?.title ?? this.currentStage.title;
-    const biome = nlStage?.biomeName ?? this.currentStage.biomeName;
+    const biome = isEliteNode
+      ? t(this.meta.language, 'eliteBannerTag')
+      : nlStage?.biomeName ?? this.currentStage.biomeName;
     this.showBanner(`${label} • ${title}`, biome);
 
     if (showStoryCutIn && this.meta.showStory && STAGE_STORIES[stageIndex]) {
@@ -689,9 +1059,16 @@ export class HarvaisGame {
     };
   }
 
+  private canAimNow(): boolean {
+    if (this.run.screen !== 'playing' || this.run.activeStory) return false;
+    if (this.run.phase === 'aim') return true;
+    if (this.run.phase === 'exit_select' && !this.exitLaunchInFlight && !this.exitGateTransitioning) return true;
+    return false;
+  }
+
   private bindInput(): void {
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.run.screen !== 'playing' || this.run.phase !== 'aim' || this.run.activeStory) return;
+      if (!this.canAimNow()) return;
       sfx.unlock();
       const pt = this.clientToCanvas(e.clientX, e.clientY);
       // Ignore presses outside the playable arena region
@@ -711,7 +1088,7 @@ export class HarvaisGame {
 
     this.canvas.addEventListener('pointermove', (e) => {
       if (!this.pointerDown || e.pointerId !== this.pointerId) return;
-      if (this.run.screen !== 'playing' || this.run.phase !== 'aim') return;
+      if (!this.canAimNow()) return;
 
       const pt = this.clientToCanvas(e.clientX, e.clientY);
       this.dragCurrX = pt.x;
@@ -743,7 +1120,9 @@ export class HarvaisGame {
             hero.id,
             [...this.heroes, ...this.enemies],
             this.obstacles,
-            ARENA_BOUNDS
+            ARENA_BOUNDS,
+            780,
+            this.run.phase === 'exit_select' ? this.exitGates : []
           );
           sfx.updateAimCharge(hero.heroId, this.aimPullRatio);
         }
@@ -761,7 +1140,11 @@ export class HarvaisGame {
       sfx.stopAimCharge();
 
       if (this.aimActive && this.aimPullRatio >= 0.14) {
-        this.launchSelectedHero(this.aimDirX, this.aimDirY, this.aimPullRatio);
+        if (this.run.phase === 'exit_select') {
+          this.launchExitShot(this.aimDirX, this.aimDirY, this.aimPullRatio);
+        } else {
+          this.launchSelectedHero(this.aimDirX, this.aimDirY, this.aimPullRatio);
+        }
       } else {
         // It was a tap! Check if user tapped the other hero (quick switch) or an enemy (inspect tooltip)
         this.handleArenaTap(this.dragStartX, this.dragStartY);
@@ -808,6 +1191,100 @@ export class HarvaisGame {
   // =========================================================
   // LAUNCH & CHAOS PHASE
   // =========================================================
+
+  private launchExitShot(dirX: number, dirY: number, pullRatio: number): void {
+    const hero = this.getHero(this.run.selectedHero);
+    if (!hero) return;
+    this.exitLaunchInFlight = true;
+    this.launchElapsed = 0;
+    this.totalBouncesThisTurn = 0;
+    hero.bounces = 0;
+    hero.maxBounces = 18;
+    hero.friction = 0.015;
+    const speed = 1350 * (0.52 + 0.48 * pullRatio);
+    hero.vx = dirX * speed;
+    hero.vy = dirY * speed;
+    hero.angle = Math.atan2(dirY, dirX);
+    sfx.playLaunch(hero.heroId, false);
+    this.spawnParticles(hero.x, hero.y, 12, '#fde047', 80, 260, 'spark');
+    this.emitUI();
+  }
+
+  private updateExitSelectPhase(dt: number): void {
+    this.decayEntityVisuals(dt);
+    updatePendulums(this.obstacles, dt);
+    if (!this.exitLaunchInFlight || this.exitGateTransitioning) return;
+
+    this.launchElapsed += dt;
+    let enteredGate: ExitGate | null = null;
+
+    stepPhysics(this.heroes, this.obstacles, ARENA_BOUNDS, dt, {
+      exitGates: this.exitGates,
+      onWallHit: (ev) => {
+        this.totalBouncesThisTurn++;
+        sfx.playBounce(this.totalBouncesThisTurn, false);
+        this.spawnParticles(ev.x, ev.y, 6, '#fbbf24', 60, 180, 'spark');
+      },
+      onObstacleHit: (ev) => {
+        this.totalBouncesThisTurn++;
+        sfx.playBounce(this.totalBouncesThisTurn + 2, true);
+        this.spawnShockwave(ev.obstacle.x, ev.obstacle.y, 34, ev.obstacle.color ?? '#fde047', 3);
+        this.spawnParticles(ev.x, ev.y, 8, ev.obstacle.color ?? '#fde047', 70, 220, 'spark');
+      },
+      onExitGateEnter: (body, gate) => {
+        enteredGate = gate;
+        body.vx = 0;
+        body.vy = 0;
+      },
+    });
+
+    // Update hero facing & collect floating bonus Aether-Cog Orbs!
+    for (const h of this.heroes) {
+      const spd = Math.hypot(h.vx, h.vy);
+      if (spd > 30) h.angle = Math.atan2(h.vy, h.vx);
+
+      for (const orb of this.bonusOrbs) {
+        if (!orb.collected && dist(h.x, h.y, orb.x, orb.y) <= h.radius + orb.radius + 4) {
+          orb.collected = true;
+          this.meta.cogs += orb.value;
+          this.run.cogsEarnedThisRun += orb.value;
+          saveMetaProgress(this.meta);
+          sfx.playBounce(this.totalBouncesThisTurn + 5, true);
+          this.spawnParticles(orb.x, orb.y, 10, '#fcd34d', 70, 220, 'shard');
+          this.spawnFloat(orb.x, orb.y - 10, `+${orb.value} ⚙`, '#fde047', 1.05, true);
+          this.emitUI();
+        }
+      }
+    }
+
+    if (enteredGate) {
+      const chosen = enteredGate as ExitGate;
+      this.exitGateTransitioning = true;
+      this.exitLaunchInFlight = false;
+      sfx.playTeleport();
+      this.spawnShockwave(chosen.x, ARENA_BOUNDS.top + 8, 90, chosen.color, 5);
+      this.spawnParticles(chosen.x, ARENA_BOUNDS.top + 12, 22, chosen.color, 100, 320, 'shard');
+      // Crisp brief beat before entering chosen node
+      setTimeout(() => {
+        if (this.run.phase === 'exit_select') {
+          this.enterMapNode(chosen.nodeId);
+        }
+      }, 280);
+      return;
+    }
+
+    // If hero stops without reaching a gate, let them shoot again cleanly!
+    const stillMoving = this.heroes.some((h) => Math.hypot(h.vx, h.vy) > 26);
+    if (!stillMoving || this.launchElapsed > 4.5) {
+      for (const h of this.heroes) {
+        h.vx = 0;
+        h.vy = 0;
+      }
+      this.exitLaunchInFlight = false;
+      this.spawnFloat(270, 480, t(this.meta.language, 'exitRetryHint'), '#fde047', 1.0);
+      this.emitUI();
+    }
+  }
 
   private launchSelectedHero(dirX: number, dirY: number, pullRatio: number): void {
     const hero = this.getHero(this.run.selectedHero);
@@ -933,6 +1410,8 @@ export class HarvaisGame {
       if (this.stageClearDelay <= 0) {
         this.openPostBattleRewards();
       }
+    } else if (this.run.phase === 'exit_select') {
+      this.updateExitSelectPhase(dt);
     }
   }
 
@@ -2146,6 +2625,9 @@ export class HarvaisGame {
     const asc = getAscensionMultipliers(this.run.ascension);
     const par = Math.max(2, this.currentStage.parTurns - asc.parPenalty);
     let bonusCogs = 12 + this.run.stageIndex * 4;
+    if (this.run.currentNodeType === 'elite') {
+      bonusCogs *= 2;
+    }
     if (this.run.turnNumber <= par) {
       bonusCogs += 15;
       this.showBanner(
@@ -2176,17 +2658,15 @@ export class HarvaisGame {
       this.emitUI();
       return;
     }
-    // If Final Boss defeated -> Victory!
-    if (this.run.stageIndex >= STAGE_BLUEPRINTS.length - 1) {
+    // If Final Boss (Act 3 Boss) defeated -> Victory!
+    if (this.run.currentNodeType === 'boss' && this.run.actIndex >= 2) {
       this.triggerVictory();
       return;
     }
 
-    this.run.draftChoices = rollDraftChoices(
-      this.run.skills,
-      this.meta,
-      this.currentStage.isBoss
-    );
+    const highRarity = this.run.currentNodeType === 'boss' || this.run.currentNodeType === 'elite';
+    this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, highRarity);
+    this.run.pendingPostDraftExit = true;
     this.run.screen = 'draft';
     this.emitUI();
   }
@@ -2316,6 +2796,9 @@ export class HarvaisGame {
       enemies: this.enemies,
       afterimages: this.afterimages,
       obstacles: this.obstacles,
+      exitGates: this.run.phase === 'exit_select' ? this.exitGates : [],
+      bonusOrbs: this.run.phase === 'exit_select' ? this.bonusOrbs : [],
+      language: this.meta.language,
       exhaustNodes: this.exhaustNodes,
       paintedWalls: this.paintedWalls,
       particles: this.particles,

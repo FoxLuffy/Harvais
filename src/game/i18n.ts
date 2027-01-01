@@ -122,6 +122,52 @@ const EN: Dict = {
   cogsEarned: '+{cogs} Aether-Cogs',
   phase2Title: 'PHASE 2: OVERCLOCKED CORE!',
   phase2Sub: 'The Sovereign Engine redlines its V-16 Boiler!',
+
+  // World Map, Exit Gates, Events, Rest, Vault
+  mapBtn: 'Map',
+  worldMapTitle: 'EXPEDITION WORLD MAP',
+  actLabel: 'ACT {num}',
+  mapLegend: 'Bounce into an open Exit Gate after each encounter to choose your route!',
+  mapCurrent: 'YOU ARE HERE',
+  mapNextAct: 'ENTER ACT {num}',
+  mapClose: 'Back to Arena',
+  exitBannerTitle: 'EXIT GATES OPEN!',
+  exitBannerSub: 'Slingshot & bounce into your chosen World Map gate! Grab bonus ⚙ on the way!',
+  exitPhaseHint: 'Bounce into a glowing TOP EXIT GATE to travel!',
+  exitRetryHint: 'Missed the gate! Drag to shoot again!',
+  eliteBannerTag: 'ELITE ENCOUNTER • 2× COGS & RARE SPOILS',
+
+  // Events
+  eventKicker: 'ROADSIDE ENCOUNTER',
+  eventContinue: 'Continue to Exit Gates',
+  eventNeedCogs: 'Need {cost} ⚙',
+  eventWonDice: 'JACKPOT! The Rune-Dice land on triple crowns! +{cogs} ⚙ and gained {skill}!',
+  eventLostDice: 'Snake-eyes on parchment! The goblins pocket your 20 ⚙ with a cheeky salute.',
+  eventCoolantRes: 'Your boiler purrs! +10 Max HP and restored {heal} HP.',
+  eventDipRes: 'Volatile paint surges through Harv’s treads! Gained {skill} (took 12 HP burn).',
+  eventCogsRes: 'Nice haul! Banked +{cogs} Aether-Cogs.',
+  eventDupRes: 'Wax-sealed! Upgraded {skill} to Lv {lvl}!',
+  eventDupEmptyRes: 'No skills to duplicate yet—the clerk hands you a free Relic instead: {skill}!',
+  eventPassRes: 'Stamped & certified! +22 Shield for your next battle & +1 Draft Reroll.',
+  eventHealRes: 'Patched up and gleaming! Restored {heal} HP.',
+  eventFullHealRes: 'The shrine hums with warm light! Party HP restored to 100%!',
+
+  // Repair Pit (Rest)
+  restKicker: 'ROADSIDE REPAIR PIT',
+  restTitle: 'Take a Breather',
+  restDesc: 'Smoke curls from Harv’s exhaust while Ais mixes fresh pigments beside the fire. Choose one camp action:',
+  restHealTitle: 'Tune & Repair',
+  restHealDesc: 'Restore 50% of Max Party HP (+{heal} HP).',
+  restUpgradeTitle: 'Overclock a Relic',
+  restUpgradeDesc: 'Upgrade 1 random owned Skill (+1 stack), or gain a new Skill if none owned.',
+  restScavengeTitle: 'Scavenge the Turnpike',
+  restScavengeDesc: 'Gather +45 Aether-Cogs from roadside wreckage.',
+
+  // Aether Vault (Treasure)
+  vaultKicker: 'AETHER VAULT',
+  vaultTitle: 'Guild Cache Unlocked!',
+  vaultDesc: 'You pry open a wax-sealed strongbox overflowing with Aether-Cogs and a Rare Relic!',
+  vaultClaim: 'Claim Relic Draft',
 };
 
 const NL: Dict = {
@@ -244,6 +290,52 @@ const NL: Dict = {
   cogsEarned: '+{cogs} Ether-Tandwielen',
   phase2Title: 'FASE 2: OVERKLOKTE KERN!',
   phase2Sub: 'De Soevereine Motor jaagt zijn V-16 ketel in het rood!',
+
+  // World Map, Exit Gates, Events, Rest, Vault
+  mapBtn: 'Kaart',
+  worldMapTitle: 'EXPEDITIE WERELDKAART',
+  actLabel: 'AKTE {num}',
+  mapLegend: 'Stuiter na elk gevecht door een open Uitgangspoort om je route op de wereldkaart te kiezen!',
+  mapCurrent: 'JIJ BENT HIER',
+  mapNextAct: 'GA NAAR AKTE {num}',
+  mapClose: 'Terug naar Arena',
+  exitBannerTitle: 'UITGANGSPOORTEN OPEN!',
+  exitBannerSub: 'Schiet en stuiter door jouw gekozen Wereldkaart-poort! Pak onderweg bonus ⚙!',
+  exitPhaseHint: 'Stuiter door een gloeiende UITGANGSPOORT bovenaan!',
+  exitRetryHint: 'Poort gemist! Sleep om opnieuw te schieten!',
+  eliteBannerTag: 'ELITE-GEVECHT • 2× TANDWIELEN & ZELDZAME BUIT',
+
+  // Events
+  eventKicker: 'ONDERWEG-GEBEURTENIS',
+  eventContinue: 'Door naar Uitgangspoorten',
+  eventNeedCogs: 'Kost {cost} ⚙',
+  eventWonDice: 'JACKPOT! De Rune-Dobbelstenen tonen drie kronen! +{cogs} ⚙ en je kreeg {skill}!',
+  eventLostDice: 'Pech op perkament! De goblins strijken je 20 ⚙ op met een grijns.',
+  eventCoolantRes: 'Je ketel spint! +10 Max HP en {heal} HP hersteld.',
+  eventDipRes: 'Vluchtige verf stroomt door Harvs banden! Je kreeg {skill} (12 HP brandschade).',
+  eventCogsRes: 'Mooie buit! +{cogs} Ether-Tandwielen bijgeschreven.',
+  eventDupRes: 'Met lakzegel gedupliceerd! {skill} verbeterd naar Lv {lvl}!',
+  eventDupEmptyRes: 'Nog geen relieken om te kopiëren—de klerk geeft je een nieuw Reliek: {skill}!',
+  eventPassRes: 'Gestempeld & goedgekeurd! +22 Schild voor het volgende gevecht & +1 Reroll.',
+  eventHealRes: 'Opgelapt en glanzend! {heal} HP hersteld.',
+  eventFullHealRes: 'Het heiligdom gloeit warm op! Team-HP 100% hersteld!',
+
+  // Repair Pit (Rest)
+  restKicker: 'WEGKANT-REPARATIEPLEK',
+  restTitle: 'Even Op Adem Komen',
+  restDesc: 'Rook kringelt uit Harvs uitlaat terwijl Ais verse pigmenten mengt bij het vuur. Kies één kampactie:',
+  restHealTitle: 'Sleutelen & Repareren',
+  restHealDesc: 'Herstel 50% van Max Team-HP (+{heal} HP).',
+  restUpgradeTitle: 'Reliek Overklokken',
+  restUpgradeDesc: 'Upgrade 1 willekeurig eigen Reliek (+1 stapel), of krijg een nieuw Reliek.',
+  restScavengeTitle: 'Langs de Weg Zoeken',
+  restScavengeDesc: 'Verzamel +45 Ether-Tandwielen uit wrakken langs de weg.',
+
+  // Aether Vault (Treasure)
+  vaultKicker: 'ETHER-SCHATKLUIS',
+  vaultTitle: 'Gildekluis Gekraakt!',
+  vaultDesc: 'Jullie breken een verzegelde kist open vol Ether-Tandwielen én een Zeldzaam Reliek!',
+  vaultClaim: 'Kies Reliek-Buit',
 };
 
 const TABLES: Record<Language, Dict> = { en: EN, nl: NL };

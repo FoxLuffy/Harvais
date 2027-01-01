@@ -4,16 +4,20 @@ import type {
   AfterimageEntity,
   ArenaObstacle,
   BiomeId,
+  BonusCogOrb,
   EnemyEntity,
   ExhaustNode,
+  ExitGate,
   FloatingText,
   FloorDecal,
   HeroEntity,
+  Language,
   LightningArc,
   PaintedWallSegment,
   Particle,
   ShockwaveRing,
   TrajectoryResult,
+  TurnPhase,
   Vec2,
 } from './types';
 
@@ -29,6 +33,9 @@ export interface RenderContextData {
   enemies: EnemyEntity[];
   afterimages: AfterimageEntity[];
   obstacles: ArenaObstacle[];
+  exitGates: ExitGate[];
+  bonusOrbs: BonusCogOrb[];
+  language: Language;
   exhaustNodes: ExhaustNode[];
   paintedWalls: PaintedWallSegment[];
   particles: Particle[];
@@ -50,7 +57,7 @@ export interface RenderContextData {
     currentY: number;
     trajectory: TrajectoryResult | null;
   };
-  phase: 'aim' | 'launch' | 'enemy_turn' | 'stage_clear';
+  phase: TurnPhase;
   comboCount: number;
   turnDamageDealt: number;
 }
@@ -171,11 +178,21 @@ export class ArenaRenderer {
       }
     }
 
-    // 7. Solid Obstacles (barricades, prism pillars, swinging pendulums)
+    // 7. Solid Obstacles (barricades, prism pillars, swinging pendulums, Peglin exit pegs)
     for (const obs of data.obstacles) {
-      if (obs.kind === 'bumper_rect' || obs.kind === 'prism_pillar' || obs.kind === 'pendulum') {
+      if (
+        obs.kind === 'bumper_rect' ||
+        obs.kind === 'prism_pillar' ||
+        obs.kind === 'pendulum' ||
+        obs.kind === 'exit_peg'
+      ) {
         this.drawObstacle(ctx, obs, data.time);
       }
+    }
+
+    // 7b. Bonus Aether-Cog Orbs during Peglin Exit Select
+    if (data.bonusOrbs.length > 0) {
+      this.drawBonusOrbs(ctx, data.bonusOrbs, data.time);
     }
 
     // 8. Trajectory Preview (when aiming)
@@ -225,8 +242,19 @@ export class ArenaRenderer {
     this.drawLightningArcs(ctx, data.lightningArcs);
     this.drawParticles(ctx, data.particles);
 
-    // 13. Arena Tech-ieval Frame Border (crisp brass & stone rim)
-    this.drawArenaFrame(ctx, data.biome);
+    // 13. Arena Tech-ieval Frame Border (with open top gates during exit_select!)
+    this.drawArenaFrame(ctx, data.biome, data.exitGates);
+
+    // 13b. Glowing Open Exit Gate Archways & Labels
+    if (data.exitGates.length > 0) {
+      this.drawExitGates(
+        ctx,
+        data.exitGates,
+        data.time,
+        data.language,
+        data.aiming.active ? data.aiming.trajectory?.hitGateId ?? null : null
+      );
+    }
 
     // 14. Floating Damage Numbers & Combo Callouts
     this.drawFloatingTexts(ctx, data.floatingTexts);
@@ -418,7 +446,7 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
-  private drawArenaFrame(ctx: CanvasRenderingContext2D, biome: BiomeId): void {
+  private drawArenaFrame(ctx: CanvasRenderingContext2D, biome: BiomeId, exitGates: ExitGate[] = []): void {
     const { left, top, right, bottom } = ARENA_BOUNDS;
     const w = right - left;
     const h = bottom - top;
@@ -441,7 +469,38 @@ export class ArenaRenderer {
 
     ctx.strokeStyle = borderGrad;
     ctx.lineWidth = 4;
-    ctx.strokeRect(left - 2, top - 2, w + 4, h + 4);
+
+    if (exitGates.length === 0) {
+      ctx.strokeRect(left - 2, top - 2, w + 4, h + 4);
+    } else {
+      // Draw left, bottom, right walls solid, and leave physical OPENINGS in the top wall for each Exit Gate!
+      ctx.beginPath();
+      ctx.moveTo(left - 2, top - 2);
+      ctx.lineTo(left - 2, bottom + 2);
+      ctx.lineTo(right + 2, bottom + 2);
+      ctx.lineTo(right + 2, top - 2);
+      ctx.stroke();
+
+      const sorted = [...exitGates].sort((a, b) => a.x - b.x);
+      let cursorX = left - 2;
+      for (const g of sorted) {
+        const gLeft = g.x - g.width * 0.5;
+        const gRight = g.x + g.width * 0.5;
+        if (gLeft > cursorX) {
+          ctx.beginPath();
+          ctx.moveTo(cursorX, top - 2);
+          ctx.lineTo(gLeft, top - 2);
+          ctx.stroke();
+        }
+        cursorX = Math.max(cursorX, gRight);
+      }
+      if (cursorX < right + 2) {
+        ctx.beginPath();
+        ctx.moveTo(cursorX, top - 2);
+        ctx.lineTo(right + 2, top - 2);
+        ctx.stroke();
+      }
+    }
 
     // Corner brass rivets
     const corners: Vec2[] = [
@@ -588,6 +647,33 @@ export class ArenaRenderer {
       ctx.arc(x + 6, y + obs.h * 0.5, 2.2, 0, Math.PI * 2);
       ctx.arc(x + obs.w - 6, y + obs.h * 0.5, 2.2, 0, Math.PI * 2);
       ctx.fill();
+    } else if (obs.kind === 'exit_peg' && obs.radius) {
+      const r = obs.radius;
+      const col = obs.color ?? '#fbbf24';
+
+      // Soft glow
+      const glow = ctx.createRadialGradient(obs.x, obs.y, 2, obs.x, obs.y, r * 1.65);
+      glow.addColorStop(0, flash > 0.1 ? 'rgba(255,255,255,0.9)' : `${col}66`);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gleaming Peglin brass/rune peg
+      ctx.fillStyle = flash > 0.1 ? '#ffffff' : '#261d34';
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = flash > 0.1 ? '#ffffff' : col;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Inner jewel rivet
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
     } else if (obs.kind === 'prism_pillar' && obs.radius) {
       const r = obs.radius;
       // Outer refraction aura
@@ -677,6 +763,132 @@ export class ArenaRenderer {
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  private drawBonusOrbs(ctx: CanvasRenderingContext2D, orbs: BonusCogOrb[], time: number): void {
+    ctx.save();
+    for (const orb of orbs) {
+      if (orb.collected) continue;
+      const bob = Math.sin(time * 4.5 + orb.x) * 2.5;
+      const oy = orb.y + bob;
+
+      const glow = ctx.createRadialGradient(orb.x, oy, 2, orb.x, oy, orb.radius * 1.8);
+      glow.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+      glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(orb.x, oy, orb.radius * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(orb.x, oy);
+      ctx.rotate(time * 2.2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#fffbeb';
+      ctx.lineWidth = 1.6;
+      // 6-tooth mini cog
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6;
+        const rOut = orb.radius;
+        const rIn = orb.radius * 0.7;
+        ctx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+        ctx.lineTo(Math.cos(a + Math.PI / 6) * rIn, Math.sin(a + Math.PI / 6) * rIn);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e162a';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawExitGates(
+    ctx: CanvasRenderingContext2D,
+    gates: ExitGate[],
+    time: number,
+    language: Language,
+    aimedGateId: string | null
+  ): void {
+    ctx.save();
+    const topY = ARENA_BOUNDS.top;
+
+    for (const gate of gates) {
+      const halfW = gate.width * 0.5;
+      const gLeft = gate.x - halfW;
+      const gRight = gate.x + halfW;
+      const isAimed = aimedGateId === gate.nodeId;
+      const pulse = 0.75 + Math.sin(time * 6) * 0.25;
+
+      // Glowing funnel beam spilling down from open top archway
+      const beam = ctx.createLinearGradient(gate.x, topY - 8, gate.x, topY + 86);
+      beam.addColorStop(0, isAimed ? `${gate.color}cc` : `${gate.color}88`);
+      beam.addColorStop(0.5, isAimed ? `${gate.color}44` : `${gate.color}24`);
+      beam.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(gLeft, topY - 4, gate.width, 90);
+
+      // Gate threshold energy bar
+      ctx.strokeStyle = isAimed ? '#ffffff' : gate.color;
+      ctx.shadowColor = gate.color;
+      ctx.shadowBlur = isAimed ? 18 : 10;
+      ctx.lineWidth = isAimed ? 5 : 3.5;
+      ctx.beginPath();
+      ctx.moveTo(gLeft, topY);
+      ctx.lineTo(gRight, topY);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Forged brass gateposts
+      ctx.fillStyle = '#fde08d';
+      ctx.strokeStyle = '#3b240c';
+      ctx.lineWidth = 2;
+      ctx.fillRect(gLeft - 5, topY - 8, 10, 18);
+      ctx.strokeRect(gLeft - 5, topY - 8, 10, 18);
+      ctx.fillRect(gRight - 5, topY - 8, 10, 18);
+      ctx.strokeRect(gRight - 5, topY - 8, 10, 18);
+
+      // Animated upward chevrons guiding the player into the gate!
+      const chevOffset = (time * 24) % 18;
+      ctx.strokeStyle = isAimed ? '#ffffff' : gate.color;
+      ctx.globalAlpha = (isAimed ? 0.95 : 0.65) * pulse;
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 2; i++) {
+        const cy = topY + 62 - i * 18 - chevOffset;
+        if (cy < topY + 14) continue;
+        ctx.beginPath();
+        ctx.moveTo(gate.x - 14, cy + 7);
+        ctx.lineTo(gate.x, cy);
+        ctx.lineTo(gate.x + 14, cy + 7);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Prominent Node Destination Plaque right inside the open archway!
+      const label = language === 'nl' ? gate.labelNl : gate.labelEn;
+      const plaqueW = Math.min(gate.width - 10, 146);
+      const plaqueH = 30;
+      ctx.fillStyle = isAimed ? 'rgba(30, 22, 48, 0.98)' : 'rgba(16, 12, 26, 0.92)';
+      ctx.strokeStyle = isAimed ? '#fde047' : gate.color;
+      ctx.lineWidth = isAimed ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.roundRect(gate.x - plaqueW * 0.5, topY + 8, plaqueW, plaqueH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${gate.icon} ${label}`, gate.x, topY + 23);
     }
 
     ctx.restore();

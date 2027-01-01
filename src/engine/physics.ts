@@ -1,6 +1,7 @@
 import type {
   ArenaBounds,
   ArenaObstacle,
+  ExitGate,
   PhysicsBody,
   TrajectoryResult,
   Vec2,
@@ -107,7 +108,9 @@ export interface PhysicsStepCallbacks {
   onBodyHit?: (e: BodyHitEvent) => void;
   onTeleport?: (e: TeleportEvent) => void;
   onLaserHit?: (e: LaserHitEvent) => void;
+  onExitGateEnter?: (body: PhysicsBody, gate: ExitGate) => void;
   wallBounceSpeedMult?: (body: PhysicsBody) => number;
+  exitGates?: ExitGate[];
 }
 
 export function updatePendulums(obstacles: ArenaObstacle[], dt: number): void {
@@ -180,6 +183,17 @@ export function stepPhysics(
       }
 
       if (b.y - b.radius < bounds.top) {
+        // Check if a hero entered an open Peglin-style Exit Gate on the top wall!
+        const gates = callbacks.exitGates;
+        if (b.kind === 'hero' && gates && gates.length > 0) {
+          const entered = gates.find(
+            (g) => Math.abs(b.x - g.x) <= g.width * 0.5 - b.radius * 0.15
+          );
+          if (entered) {
+            callbacks.onExitGateEnter?.(b, entered);
+            return;
+          }
+        }
         const impactSpeed = Math.abs(b.vy);
         b.y = bounds.top + b.radius;
         b.vy = Math.abs(b.vy) * b.restitution * bounceMult;
@@ -255,7 +269,7 @@ export function stepPhysics(
               }
             }
           }
-        } else if (obs.kind === 'prism_pillar' && obs.radius) {
+        } else if ((obs.kind === 'prism_pillar' || obs.kind === 'exit_peg') && obs.radius) {
           const dx = b.x - obs.x;
           const dy = b.y - obs.y;
           const minDist = b.radius + obs.radius;
@@ -270,10 +284,10 @@ export function stepPhysics(
               b.y += ny * overlap;
               const vn = b.vx * nx + b.vy * ny;
               if (vn < 0) {
-                // Prism pillars supercharge speed on bounce!
-                const prismBoost = 1.22;
-                b.vx -= (1 + prismBoost) * vn * nx;
-                b.vy -= (1 + prismBoost) * vn * ny;
+                // Prism pillars supercharge speed; exit pegs give lively Peglin bounces!
+                const boost = obs.kind === 'prism_pillar' ? 1.22 : 1.06;
+                b.vx -= (1 + boost) * vn * nx;
+                b.vy -= (1 + boost) * vn * ny;
                 b.bounces++;
                 obs.hitFlash = 1;
                 callbacks.onObstacleHit?.({
@@ -522,13 +536,15 @@ export function predictTrajectory(
   bodies: PhysicsBody[],
   obstacles: ArenaObstacle[],
   bounds: ArenaBounds,
-  maxLength = 760
+  maxLength = 760,
+  exitGates: ExitGate[] = []
 ): TrajectoryResult {
   const points: Vec2[] = [{ x: startX, y: startY }];
   let bouncePoint: Vec2 | null = null;
   let firstHitBodyId: string | null = null;
   let firstHitKind: 'enemy' | 'ally' | null = null;
   let firstHitPoint: Vec2 | null = null;
+  let hitGateId: string | null = null;
 
   let cx = startX;
   let cy = startY;
@@ -575,6 +591,14 @@ export function predictTrajectory(
       cx = bounds.right - radius;
       hitNormal = { x: -1, y: 0 };
     } else if (cy - radius <= bounds.top) {
+      if (exitGates.length > 0) {
+        const gate = exitGates.find((g) => Math.abs(cx - g.x) <= g.width * 0.5 - radius * 0.15);
+        if (gate) {
+          hitGateId = gate.nodeId;
+          points.push({ x: cx, y: bounds.top });
+          return { points, bouncePoint, firstHitBodyId, firstHitKind, firstHitPoint, hitGateId };
+        }
+      }
       cy = bounds.top + radius;
       hitNormal = { x: 0, y: 1 };
     } else if (cy + radius >= bounds.bottom) {
@@ -600,7 +624,7 @@ export function predictTrajectory(
             cy = closestY + hitNormal.y * radius;
             break;
           }
-        } else if (obs.kind === 'prism_pillar' && obs.radius) {
+        } else if ((obs.kind === 'prism_pillar' || obs.kind === 'exit_peg') && obs.radius) {
           const ox = cx - obs.x;
           const oy = cy - obs.y;
           const minDist = radius + obs.radius;
@@ -634,5 +658,5 @@ export function predictTrajectory(
   }
 
   points.push({ x: cx, y: cy });
-  return { points, bouncePoint, firstHitBodyId, firstHitKind, firstHitPoint };
+  return { points, bouncePoint, firstHitBodyId, firstHitKind, firstHitPoint, hitGateId };
 }

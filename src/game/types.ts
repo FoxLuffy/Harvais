@@ -16,8 +16,12 @@ export type Language = 'en' | 'nl';
 export type GameScreen =
   | 'title'
   | 'forge'
+  | 'world_map'
   | 'playing'
   | 'draft'
+  | 'event'
+  | 'rest'
+  | 'treasure'
   | 'victory'
   | 'defeat';
 
@@ -25,7 +29,70 @@ export type TurnPhase =
   | 'aim'
   | 'launch'
   | 'enemy_turn'
-  | 'stage_clear';
+  | 'stage_clear'
+  | 'exit_select';
+
+export type MapNodeType =
+  | 'combat'
+  | 'elite'
+  | 'event'
+  | 'rest'
+  | 'treasure'
+  | 'boss';
+
+export interface WorldMapNode {
+  id: string;
+  act: number;
+  row: number;
+  xRatio: number; // 0.18..0.82 for crisp tree layout
+  type: MapNodeType;
+  nextIds: string[];
+  visited: boolean;
+  cleared: boolean;
+  stageVariant: number; // 0 or 1 combat blueprint index within the act
+}
+
+export interface WorldMapAct {
+  actIndex: number;
+  biome: BiomeId;
+  nodes: WorldMapNode[];
+  currentNodeId: string;
+}
+
+export interface ExitGate {
+  nodeId: string;
+  nodeType: MapNodeType;
+  x: number; // center X on top wall
+  width: number;
+  color: string;
+  icon: string;
+  labelEn: string;
+  labelNl: string;
+}
+
+export interface BonusCogOrb {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  value: number;
+  collected: boolean;
+}
+
+export interface WorldEventChoice {
+  id: string;
+  label: Record<Language, string>;
+  hint: Record<Language, string>;
+  costCogs?: number;
+}
+
+export interface WorldEventDef {
+  id: string;
+  icon: string;
+  title: Record<Language, string>;
+  body: Record<Language, string>;
+  choices: WorldEventChoice[];
+}
 
 export type WallSide = 'left' | 'right' | 'top' | 'bottom';
 
@@ -35,7 +102,8 @@ export type ObstacleKind =
   | 'oil_slick'
   | 'teleporter'
   | 'laser_moat'
-  | 'pendulum';
+  | 'pendulum'
+  | 'exit_peg';
 
 export interface ArenaBounds {
   left: number;
@@ -336,6 +404,7 @@ export interface TrajectoryResult {
   firstHitBodyId: string | null;
   firstHitKind: 'enemy' | 'ally' | null;
   firstHitPoint: Vec2 | null;
+  hitGateId?: string | null;
 }
 
 export interface StoryLine {
@@ -388,5 +457,13 @@ export interface RunState {
   activeStory: StorySequence | null;
   storyLineIndex: number;
   tutorial: TutorialState;
+  worldMap: WorldMapAct | null;
+  actIndex: number; // 0..2
+  currentNodeType: MapNodeType;
+  pendingPostDraftExit: boolean;
+  activeEvent: WorldEventDef | null;
+  eventResultText: string | null;
+  treasureCogsAwarded: number;
+  usedEventIds: string[];
   endReason?: string;
 }

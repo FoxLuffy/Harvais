@@ -24,6 +24,7 @@ import {
 import { getSkillById, SKILL_POOL } from '../game/skills';
 import { PROLOGUE_STORY } from '../game/story';
 import type { EngineModId, Language, PigmentType, SkillDef } from '../game/types';
+import { getMapNode, NODE_META } from '../game/worldMap';
 
 export class UIOverlay {
   private root: HTMLElement;
@@ -73,10 +74,18 @@ export class UIOverlay {
       this.renderTitleScreen();
     } else if (screen === 'forge') {
       this.renderForgeScreen();
+    } else if (screen === 'world_map') {
+      this.renderWorldMapScreen();
     } else if (screen === 'playing') {
       this.renderBattleHUD();
     } else if (screen === 'draft') {
       this.renderDraftScreen();
+    } else if (screen === 'event') {
+      this.renderEventScreen();
+    } else if (screen === 'rest') {
+      this.renderRestScreen();
+    } else if (screen === 'treasure') {
+      this.renderTreasureScreen();
     } else if (screen === 'victory' || screen === 'defeat') {
       this.renderEndScreen(screen === 'victory');
     }
@@ -583,7 +592,9 @@ export class UIOverlay {
 
     const activeHeroName = run.selectedHero === 'harv' ? 'Harv' : 'Ais';
     const phaseText =
-      run.phase === 'aim'
+      run.phase === 'exit_select'
+        ? `🚪 ${t(lang, 'exitPhaseHint')}`
+        : run.phase === 'aim'
         ? run.lockedHero === null
           ? t(lang, 'leadPickHint')
           : t(lang, 'mandatoryHint', { hero: activeHeroName })
@@ -726,7 +737,7 @@ export class UIOverlay {
             ${
               run.tutorial.active
                 ? `<button class="mini-btn" id="btn-exit-tut">✕ ${t(lang, 'tutExit')}</button>`
-                : `<button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
+                : `<button class="mini-btn" id="btn-map">🗺️ ${t(lang, 'mapBtn')}</button><button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
             }
             <button class="mini-btn" id="btn-settings">⚙️</button>
           </div>
@@ -819,6 +830,9 @@ export class UIOverlay {
       this.showDeckModal = true;
       this.render();
     });
+    this.root.querySelector('#btn-map')?.addEventListener('click', () => {
+      this.game.openWorldMap();
+    });
     this.root.querySelector('#btn-close-deck')?.addEventListener('click', () => {
       sfx.playUiClick();
       this.showDeckModal = false;
@@ -836,6 +850,258 @@ export class UIOverlay {
         this.game.selectAisPigment(btn.dataset.pig as PigmentType);
       });
     });
+  }
+
+  // =========================================================
+  // WORLD MAP GRAPH SCREEN (PEGLIN / SLAY-THE-SPIRE STYLE)
+  // =========================================================
+
+  private renderWorldMapScreen(): void {
+    const lang = this.lang();
+    const { run, meta } = this.game;
+    const map = run.worldMap;
+    if (!map) return;
+
+    const currentNode = getMapNode(map, map.currentNodeId);
+    const reachableIds = new Set(currentNode && currentNode.cleared ? currentNode.nextIds : []);
+    const isFreshActEntry = currentNode && currentNode.row === 0 && !currentNode.cleared && run.actIndex > 0;
+
+    const biomeTitles: Record<string, Record<Language, string>> = {
+      turnpike: { en: 'The Cobblestone Turnpike', nl: 'De Kasseien-Tolweg' },
+      bazaar: { en: 'The Rune-Slate Bazaar', nl: 'De Rune-Lei Bazaar' },
+      citadel: { en: 'Citadel of the Iron Crown', nl: 'Citadel van de IJzeren Kroon' },
+    };
+
+    // Row 4 (Boss) at top (y=12%), Row 0 (Start) at bottom (y=86%)
+    const rowToY = (row: number) => 86 - row * 18.5;
+
+    // Build SVG connector lines
+    const linesSvg = map.nodes
+      .flatMap((node) =>
+        node.nextIds.map((nid) => {
+          const target = getMapNode(map, nid);
+          if (!target) return '';
+          const isHighlight =
+            node.id === map.currentNodeId && (reachableIds.has(nid) || !node.cleared);
+          const isVisitedPath = node.cleared && target.visited;
+          const stroke = isHighlight
+            ? '#fde047'
+            : isVisitedPath
+            ? '#38bdf8'
+            : 'rgba(148, 163, 184, 0.35)';
+          const width = isHighlight ? 3.2 : 2;
+          const dash = isHighlight ? '6 4' : isVisitedPath ? 'none' : '4 5';
+          return `<line x1="${node.xRatio * 100}%" y1="${rowToY(node.row)}%" x2="${target.xRatio * 100}%" y2="${rowToY(target.row)}%" stroke="${stroke}" stroke-width="${width}" stroke-dasharray="${dash}" />`;
+        })
+      )
+      .join('');
+
+    const nodesHtml = map.nodes
+      .map((node) => {
+        const metaInfo = NODE_META[node.type];
+        const isCurrent = node.id === map.currentNodeId;
+        const isReachable = reachableIds.has(node.id);
+        const label = lang === 'nl' ? metaInfo.labelNl : metaInfo.labelEn;
+        return `
+          <div class="map-node-dot ${node.type === 'boss' ? 'boss' : ''} ${
+          node.cleared && !isCurrent ? 'cleared' : ''
+        } ${isCurrent ? 'current' : ''} ${isReachable ? 'reachable' : ''}"
+            style="left:${node.xRatio * 100}%;top:${rowToY(node.row)}%;border-color:${metaInfo.color};">
+            <span>${node.cleared && !isCurrent ? '✓' : metaInfo.icon}</span>
+            <span class="map-node-label" style="${isCurrent ? 'color:#fde047;' : ''}">
+              ${isCurrent ? t(lang, 'mapCurrent') : label}
+            </span>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="modal-screen">
+        <div class="hud-row">
+          <span class="stage-pill">${t(lang, 'actLabel', { num: run.actIndex + 1 })}</span>
+          <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:14px;">${t(lang, 'worldMapTitle')}</span>
+          <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
+        </div>
+
+        <div style="text-align:center;">
+          <div style="font-family:Georgia,serif;font-size:17px;font-weight:900;color:#f8f2e4;">
+            ${biomeTitles[map.biome]?.[lang] ?? map.biome}
+          </div>
+          <div style="font-size:11px;color:#b5abc2;margin-top:2px;">${t(lang, 'mapLegend')}</div>
+        </div>
+
+        <div class="map-canvas-box">
+          <svg class="map-svg" xmlns="http://www.w3.org/2000/svg">${linesSvg}</svg>
+          ${nodesHtml}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${
+            isFreshActEntry
+              ? `<button class="primary-cta" id="btn-start-act">⚔ ${t(lang, 'mapNextAct', { num: run.actIndex + 1 })}</button>`
+              : `<button class="secondary-cta" id="btn-close-map">← ${t(lang, 'mapClose')}</button>`
+          }
+        </div>
+      </div>
+    `;
+
+    this.root.querySelector('#btn-start-act')?.addEventListener('click', () =>
+      this.game.startNextActFromMap()
+    );
+    this.root.querySelector('#btn-close-map')?.addEventListener('click', () =>
+      this.game.closeWorldMap()
+    );
+  }
+
+  // =========================================================
+  // RANDOM TECH-IEVAL WORLD EVENT SCREEN
+  // =========================================================
+
+  private renderEventScreen(): void {
+    const lang = this.lang();
+    const { run, meta } = this.game;
+    const ev = run.activeEvent;
+    if (!ev) return;
+
+    const choicesHtml = ev.choices
+      .map((c) => {
+        const cantAfford = Boolean(c.costCogs && meta.cogs < c.costCogs);
+        return `
+          <button class="event-choice-btn" data-event-choice="${c.id}" ${cantAfford ? 'disabled' : ''}>
+            <span class="ec-title">${c.label[lang]} ${
+          cantAfford ? `<span style="color:#f87171;font-size:11px;">(${t(lang, 'eventNeedCogs', { cost: c.costCogs! })})</span>` : ''
+        }</span>
+            <span class="ec-hint">${c.hint[lang]}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="modal-screen">
+        <div class="hud-row">
+          <span class="stage-pill">❓ ${t(lang, 'eventKicker')}</span>
+          <div class="hud-actions">
+            <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
+            <span class="mini-btn">❤ ${run.partyHp}/${run.partyMaxHp}</span>
+          </div>
+        </div>
+
+        <div class="slate-box" style="text-align:center;padding:16px 14px;">
+          <div style="font-size:40px;margin-bottom:6px;">${ev.icon}</div>
+          <h3 style="font-family:Georgia,serif;font-size:18px;margin-bottom:8px;">${ev.title[lang]}</h3>
+          <p style="font-size:12.5px;color:#e2e8f0;line-height:1.48;">${ev.body[lang]}</p>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:9px;margin-top:4px;">
+          ${
+            run.eventResultText
+              ? `
+                <div class="event-result-box">${run.eventResultText}</div>
+                <button class="primary-cta" id="btn-event-done">🚪 ${t(lang, 'eventContinue')}</button>
+              `
+              : choicesHtml
+          }
+        </div>
+      </div>
+    `;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-event-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.chooseEventOption(btn.dataset.eventChoice!);
+      });
+    });
+    this.root.querySelector('#btn-event-done')?.addEventListener('click', () =>
+      this.game.finishEventToExit()
+    );
+  }
+
+  // =========================================================
+  // ROADSIDE REPAIR PIT (REST CAMP)
+  // =========================================================
+
+  private renderRestScreen(): void {
+    const lang = this.lang();
+    const { run, meta } = this.game;
+    const healAmt = Math.round(run.partyMaxHp * 0.5);
+
+    this.root.innerHTML = `
+      <div class="modal-screen">
+        <div class="hud-row">
+          <span class="stage-pill">⛺ ${t(lang, 'restKicker')}</span>
+          <div class="hud-actions">
+            <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
+            <span class="mini-btn">❤ ${run.partyHp}/${run.partyMaxHp}</span>
+          </div>
+        </div>
+
+        <div class="slate-box" style="text-align:center;padding:16px 14px;">
+          <div style="font-size:40px;margin-bottom:6px;">⛺</div>
+          <h3 style="font-family:Georgia,serif;font-size:19px;margin-bottom:8px;">${t(lang, 'restTitle')}</h3>
+          <p style="font-size:12.5px;color:#e2e8f0;line-height:1.45;">${t(lang, 'restDesc')}</p>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+          ${
+            run.eventResultText
+              ? `
+                <div class="event-result-box">${run.eventResultText}</div>
+                <button class="primary-cta" id="btn-rest-done">🚪 ${t(lang, 'eventContinue')}</button>
+              `
+              : `
+                <button class="event-choice-btn" data-rest="heal">
+                  <span class="ec-title">🔧 ${t(lang, 'restHealTitle')}</span>
+                  <span class="ec-hint">${t(lang, 'restHealDesc', { heal: healAmt })}</span>
+                </button>
+                <button class="event-choice-btn" data-rest="upgrade">
+                  <span class="ec-title">⚒️ ${t(lang, 'restUpgradeTitle')}</span>
+                  <span class="ec-hint">${t(lang, 'restUpgradeDesc')}</span>
+                </button>
+                <button class="event-choice-btn" data-rest="scavenge">
+                  <span class="ec-title">🧲 ${t(lang, 'restScavengeTitle')}</span>
+                  <span class="ec-hint">${t(lang, 'restScavengeDesc')}</span>
+                </button>
+              `
+          }
+        </div>
+      </div>
+    `;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-rest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.chooseRestAction(btn.dataset.rest as 'heal' | 'upgrade' | 'scavenge');
+      });
+    });
+    this.root.querySelector('#btn-rest-done')?.addEventListener('click', () =>
+      this.game.finishEventToExit()
+    );
+  }
+
+  // =========================================================
+  // AETHER VAULT (TREASURE NODE)
+  // =========================================================
+
+  private renderTreasureScreen(): void {
+    const lang = this.lang();
+    const { run, meta } = this.game;
+
+    this.root.innerHTML = `
+      <div class="modal-screen" style="justify-content:center;text-align:center;">
+        <div class="title-kicker">💎 ${t(lang, 'vaultKicker')}</div>
+        <div style="font-size:54px;margin:8px 0;">💎</div>
+        <div class="title-logo" style="font-size:28px;">${t(lang, 'vaultTitle')}</div>
+        <div class="slate-box" style="margin:8px 0;">
+          <p style="font-size:13px;color:#f8f2e4;">${t(lang, 'vaultDesc')}</p>
+          <p style="margin-top:10px;font-size:16px;font-weight:900;color:#fcd34d;">+${run.treasureCogsAwarded} ⚙ (Total: ${meta.cogs} ⚙)</p>
+        </div>
+        <button class="primary-cta" id="btn-claim-vault">✦ ${t(lang, 'vaultClaim')}</button>
+      </div>
+    `;
+
+    this.root.querySelector('#btn-claim-vault')?.addEventListener('click', () =>
+      this.game.claimTreasureDraft()
+    );
   }
 
   // =========================================================
