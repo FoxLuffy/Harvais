@@ -84,12 +84,12 @@ export const SKILL_POOL: SkillDef[] = [
   },
   {
     id: 'tag_team_frenzy',
-    name: 'Tag-Team Overclock',
+    name: 'Relay Overclock',
     rarity: 'common',
     tag: 'SYNERGY',
     icon: '⇄',
     maxStacks: 3,
-    description: 'Alternating heroes boosts Tag-Team Bonus by +35% damage, +20% speed, and +8 Shield.',
+    description: 'Every mandatory hero handoff boosts Relay Bonus by +35% damage, +20% speed, and +8 Shield.',
     flavor: '“Your turn, Tin-Can!” “Watch the paint, Kid!”',
   },
   {

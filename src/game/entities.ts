@@ -6,6 +6,7 @@ import type {
   EnemyEntity,
   EnemyIntent,
   HeroEntity,
+  Language,
   MetaProgress,
   Vec2,
 } from './types';
@@ -596,5 +597,29 @@ export function computeEnemyIntent(
         }
       }
     }
+  }
+}
+
+export function getLocalizedIntentDescription(enemy: EnemyEntity, lang: Language): string {
+  const intent = enemy.intent;
+  if (lang === 'en') return intent.description;
+  const dmg = intent.damage;
+  switch (intent.type) {
+    case 'melee_cleave':
+      return `Zwaait wapen in een cirkel van ${intent.radius ?? 95}px voor ${dmg} schade.`;
+    case 'charge_line':
+      return `Stormt langs het rode pad vooruit voor ${dmg} schade.`;
+    case 'bomb_lob':
+      return `Gooit een ketelbom op de rode gevarenzone voor ${dmg} schade.`;
+    case 'laser_beam':
+      return `Vuurt een doorborende Rune-Straal langs de rode lijn voor ${dmg} schade.`;
+    case 'grid_strike':
+      return `Laat ${intent.gridCells?.length ?? 3} gemarkeerde runenzones ontploffen voor ${dmg} schade.`;
+    case 'summon':
+      return `Roept versterking op en versterkt zijn eigen Pantser.`;
+    case 'shield_wall':
+      return `Voedt +14 Rune-Pantser rechtstreeks naar De Soevereine Motor.`;
+    case 'overclock_nova':
+      return `FASE 2 OVERKLOK — V-16 Uitlaat-Nova! ${dmg} schade binnen ${intent.radius ?? 175}px!`;
   }
 }

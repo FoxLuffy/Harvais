@@ -18,6 +18,7 @@ import type {
   WallHitEvent,
 } from '../engine/physics';
 import { computeEnemyIntent, createEnemy, createHeroes, nextEntityId } from './entities';
+import { STAGE_NL, t } from './i18n';
 import { cloneStageBlueprint, STAGE_BLUEPRINTS } from './maps';
 import {
   ENGINE_MOD_CATALOG,
@@ -29,6 +30,7 @@ import {
 } from './meta';
 import { ArenaRenderer } from './renderer';
 import { rollDraftChoices } from './skills';
+import { PROLOGUE_STORY, STAGE_STORIES } from './story';
 import type {
   AfterimageEntity,
   ArenaObstacle,
@@ -38,6 +40,7 @@ import type {
   FloatingText,
   HeroEntity,
   HeroId,
+  Language,
   LightningArc,
   MetaProgress,
   PaintedWallSegment,
@@ -48,6 +51,7 @@ import type {
   ShockwaveRing,
   SkillDef,
   StageBlueprint,
+  StorySequence,
   TrajectoryResult,
   Vec2,
 } from './types';
@@ -156,6 +160,7 @@ export class HarvaisGame {
       cogsEarnedThisRun: 0,
       selectedHero: 'harv',
       lastLaunchedHero: null,
+      lockedHero: null,
       tagTeamReady: false,
       comboCount: 0,
       turnDamageDealt: 0,
@@ -167,6 +172,16 @@ export class HarvaisGame {
       bannerText: null,
       bannerSubtext: null,
       bannerTimer: 0,
+      activeStory: null,
+      storyLineIndex: 0,
+      tutorial: {
+        active: false,
+        step: 0,
+        stepCompleted: false,
+        inspectedEnemy: false,
+        resonanceDone: false,
+        pigmentDone: false,
+      },
     };
   }
 
@@ -203,6 +218,53 @@ export class HarvaisGame {
     this.emitUI();
   }
 
+  public setLanguage(lang: Language): void {
+    if (this.meta.language === lang) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.meta.language = lang;
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  public toggleShowStory(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.meta.showStory = !this.meta.showStory;
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  public openStory(story: StorySequence): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.activeStory = story;
+    this.run.storyLineIndex = 0;
+    this.emitUI();
+  }
+
+  public advanceStory(): void {
+    if (!this.run.activeStory) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    if (this.run.storyLineIndex + 1 < this.run.activeStory.lines.length) {
+      this.run.storyLineIndex++;
+    } else {
+      this.run.activeStory = null;
+      this.run.storyLineIndex = 0;
+    }
+    this.emitUI();
+  }
+
+  public skipStory(): void {
+    if (!this.run.activeStory) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.activeStory = null;
+    this.run.storyLineIndex = 0;
+    this.emitUI();
+  }
+
   public setAscension(level: number): void {
     sfx.unlock();
     sfx.playUiClick();
@@ -216,6 +278,7 @@ export class HarvaisGame {
   public startNewRun(): void {
     sfx.unlock();
     sfx.playUiClick();
+    const isFirstRun = this.meta.totalRuns === 0;
     this.meta.totalRuns++;
     saveMetaProgress(this.meta);
 
@@ -224,13 +287,110 @@ export class HarvaisGame {
     this.run.ascension = this.meta.selectedAscension;
     const { harv, ais } = createHeroes(this.meta);
     this.heroes = [harv, ais];
-    this.loadStage(0);
+    this.loadStage(0, false);
+
+    if (this.meta.showStory) {
+      const seq = isFirstRun ? PROLOGUE_STORY : STAGE_STORIES[0];
+      if (seq) {
+        this.run.activeStory = seq;
+        this.run.storyLineIndex = 0;
+      }
+    }
+    this.emitUI();
+  }
+
+  public startTutorial(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run = this.createInitialRunState();
+    this.run.screen = 'playing';
+    this.run.partyMaxHp = 160;
+    this.run.partyHp = 160;
+    this.run.tutorial = {
+      active: true,
+      step: 0,
+      stepCompleted: false,
+      inspectedEnemy: false,
+      resonanceDone: false,
+      pigmentDone: false,
+    };
+
+    const { harv, ais } = createHeroes(this.meta);
+    harv.x = 200;
+    harv.y = 700;
+    ais.x = 345;
+    ais.y = 700;
+    this.heroes = [harv, ais];
+
+    this.currentStage = {
+      biome: 'turnpike',
+      biomeName: this.meta.language === 'nl' ? 'Oefenterrein' : 'Proving Grounds',
+      stageIndex: 0,
+      stageLabel: 'TUTORIAL',
+      title: this.meta.language === 'nl' ? 'Oefenterrein' : 'Proving Grounds',
+      subtitle: '',
+      isBoss: false,
+      parTurns: 6,
+      obstacles: [
+        { id: 'tut_b1', kind: 'bumper_rect', x: 118, y: 470, w: 76, h: 22 },
+        { id: 'tut_b2', kind: 'bumper_rect', x: 422, y: 470, w: 76, h: 22 },
+      ],
+      spawns: [],
+    };
+    this.obstacles = this.currentStage.obstacles;
+    this.afterimages = [];
+    this.exhaustNodes = [];
+    this.paintedWalls = [];
+    this.particles = [];
+    this.lightningArcs = [];
+    this.shockwaves = [];
+    this.floatingTexts = [];
+    this.renderer.clearDecals();
+
+    // Spawn gentle practice enemies
+    const e1 = createEnemy('highwayman', 270, 340, 0, false, this.heroes);
+    e1.hp = 90;
+    e1.maxHp = 90;
+    e1.armor = 0;
+    e1.intent.damage = 4;
+
+    const e2 = createEnemy('steam_goblin', 385, 255, 0, false, this.heroes);
+    e2.hp = 75;
+    e2.maxHp = 75;
+    e2.intent.damage = 4;
+
+    this.enemies = [e1, e2];
+
+    // Step 0 starts with Harv active and Ais resting
+    this.run.selectedHero = 'harv';
+    this.run.lockedHero = 'ais';
+    this.run.lastLaunchedHero = null;
+    this.run.tagTeamReady = false;
     this.emitUI();
   }
 
   public selectHero(heroId: HeroId): void {
-    if (this.run.phase !== 'aim') return;
+    if (this.run.phase !== 'aim' || this.run.activeStory) return;
     if (this.run.selectedHero === heroId) return;
+
+    // Mandatory alternation check!
+    if (this.run.lockedHero === heroId) {
+      sfx.unlock();
+      sfx.playUiClick();
+      const activeName = this.run.selectedHero === 'harv' ? 'Harv' : 'Ais';
+      const lockedHeroEntity = this.getHero(heroId);
+      if (lockedHeroEntity) {
+        this.spawnFloat(
+          lockedHeroEntity.x,
+          lockedHeroEntity.y - 36,
+          t(this.meta.language, 'tutLockedToast', { hero: activeName }),
+          '#fca5a5',
+          0.95
+        );
+      }
+      return;
+    }
+
     sfx.unlock();
     sfx.playUiClick();
     this.run.selectedHero = heroId;
@@ -291,7 +451,7 @@ export class HarvaisGame {
   // STAGE SETUP
   // =========================================================
 
-  private loadStage(stageIndex: number): void {
+  private loadStage(stageIndex: number, showStoryCutIn = true): void {
     this.run.stageIndex = stageIndex;
     this.run.phase = 'aim';
     this.run.turnNumber = 1;
@@ -299,6 +459,7 @@ export class HarvaisGame {
     this.run.turnDamageDealt = 0;
     this.run.inspectedEnemyId = null;
     this.run.lastLaunchedHero = null;
+    this.run.lockedHero = null; // Turn 1 of each stage: pick either Harv or Ais to lead!
     this.run.tagTeamReady = false;
 
     this.currentStage = cloneStageBlueprint(stageIndex);
@@ -359,10 +520,16 @@ export class HarvaisGame {
     // Apply start-of-turn shield from Wax-Seal Aegis
     this.applyTurnStartEffects();
 
-    this.showBanner(
-      `${this.currentStage.stageLabel} • ${this.currentStage.title}`,
-      this.currentStage.biomeName
-    );
+    const nlStage = this.meta.language === 'nl' ? STAGE_NL[stageIndex] : undefined;
+    const label = nlStage?.stageLabel ?? this.currentStage.stageLabel;
+    const title = nlStage?.title ?? this.currentStage.title;
+    const biome = nlStage?.biomeName ?? this.currentStage.biomeName;
+    this.showBanner(`${label} • ${title}`, biome);
+
+    if (showStoryCutIn && this.meta.showStory && STAGE_STORIES[stageIndex]) {
+      this.run.activeStory = STAGE_STORIES[stageIndex];
+      this.run.storyLineIndex = 0;
+    }
   }
 
   private applyTurnStartEffects(): void {
@@ -524,7 +691,7 @@ export class HarvaisGame {
 
   private bindInput(): void {
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.run.screen !== 'playing' || this.run.phase !== 'aim') return;
+      if (this.run.screen !== 'playing' || this.run.phase !== 'aim' || this.run.activeStory) return;
       sfx.unlock();
       const pt = this.clientToCanvas(e.clientX, e.clientY);
       // Ignore presses outside the playable arena region
@@ -627,6 +794,9 @@ export class HarvaisGame {
       if (e.active && dist(x, y, e.x, e.y) <= e.radius + 14) {
         sfx.playUiClick();
         this.run.inspectedEnemyId = this.run.inspectedEnemyId === e.id ? null : e.id;
+        if (this.run.tutorial.active && this.run.inspectedEnemyId) {
+          this.run.tutorial.inspectedEnemy = true;
+        }
         this.emitUI();
         return;
       }
@@ -683,7 +853,7 @@ export class HarvaisGame {
       if (tagRank > 0) {
         this.run.partyShield += 8 * tagRank;
       }
-      this.spawnFloat(hero.x, hero.y - 36, 'TAG-TEAM BOOST!', '#fde047', 1.1, true);
+      this.spawnFloat(hero.x, hero.y - 36, t(this.meta.language, 'relayFloat'), '#fde047', 1.1, true);
     }
 
     const launchSpeed = hero.baseSpeed * (0.45 + 0.55 * pullRatio) * speedMult;
@@ -1206,6 +1376,9 @@ export class HarvaisGame {
     const nova = this.skillRank('chromatic_nova');
 
     this.run.resonanceTriggeredThisTurn = true;
+    if (this.run.tutorial.active) {
+      this.run.tutorial.resonanceDone = true;
+    }
     this.run.comboCount += 2;
     striker.resonanceGlow = 1;
     partner.resonanceGlow = 1;
@@ -1462,6 +1635,9 @@ export class HarvaisGame {
   private applyPigmentToEnemy(enemy: EnemyEntity, pigment: PigmentType, stacks: number): void {
     enemy.pigment = pigment;
     enemy.pigmentStacks = Math.min(4, enemy.pigmentStacks + stacks);
+    if (this.run.tutorial.active) {
+      this.run.tutorial.pigmentDone = true;
+    }
   }
 
   private triggerPigmentReaction(
@@ -1630,7 +1806,7 @@ export class HarvaisGame {
       sfx.playExplosion();
       this.addShake(14);
       this.spawnShockwave(enemy.x, enemy.y, 240, '#f97316', 7);
-      this.showBanner('PHASE 2: OVERCLOCKED CORE!', 'The Sovereign Engine redlines its V-16 Boiler!');
+      this.showBanner(t(this.meta.language, 'phase2Title'), t(this.meta.language, 'phase2Sub'));
       enemy.intent = computeEnemyIntent(enemy, this.heroes, this.run.ascension);
     }
 
@@ -1752,17 +1928,32 @@ export class HarvaisGame {
       // All enemies finished acting -> Player's next Aim Phase!
       this.run.phase = 'aim';
       this.run.turnNumber++;
-      this.run.tagTeamReady =
-        this.run.lastLaunchedHero !== null &&
-        this.run.lastLaunchedHero !== this.run.selectedHero;
+
+      // MANDATORY HERO ALTERNATION: automatically hand off to the other hero and lock the one who just acted!
+      if (this.run.lastLaunchedHero) {
+        const nextHero: HeroId = this.run.lastLaunchedHero === 'harv' ? 'ais' : 'harv';
+        this.run.selectedHero = nextHero;
+        this.run.lockedHero = this.run.lastLaunchedHero;
+        this.run.tagTeamReady = true;
+      }
+
       this.applyTurnStartEffects();
       // Refresh intents for every surviving enemy
       for (const e of this.enemies) {
         if (e.active) {
           e.intentIndex++;
           e.intent = computeEnemyIntent(e, this.heroes, this.run.ascension);
+          if (this.run.tutorial.active && e.intent.damage > 4) {
+            e.intent.damage = 4;
+          }
         }
       }
+
+      // Advance interactive Tutorial steps smoothly
+      if (this.run.tutorial.active) {
+        this.advanceTutorialAfterTurn();
+      }
+
       this.emitUI();
       return;
     }
@@ -1884,6 +2075,49 @@ export class HarvaisGame {
     }
   }
 
+  private advanceTutorialAfterTurn(): void {
+    const tut = this.run.tutorial;
+    if (tut.step === 0) {
+      // Harv just fired -> Move to Step 1 (Mandatory Switch to Ais + Pigments)
+      tut.step = 1;
+      this.run.selectedHero = 'ais';
+      this.run.lockedHero = 'harv';
+    } else if (tut.step === 1) {
+      // Ais just fired -> Move to Step 2 (Resonance Combo!)
+      tut.step = 2;
+      this.run.selectedHero = 'harv';
+      this.run.lockedHero = 'ais';
+      // Gently align Harv & Ais for an unmistakable, gratifying billiard Resonance shot!
+      const harv = this.getHero('harv');
+      const ais = this.getHero('ais');
+      if (harv && ais) {
+        harv.x = 270;
+        harv.y = 735;
+        ais.x = 270;
+        ais.y = 580;
+      }
+      // Make sure there's a target ahead of Ais if only 0-1 remain low HP
+      const alive = this.enemies.filter((e) => e.active);
+      if (alive.length < 2) {
+        const dummy = createEnemy('highwayman', 270, 340, 0, false, this.heroes);
+        dummy.hp = 85;
+        dummy.maxHp = 85;
+        dummy.armor = 0;
+        dummy.intent.damage = 4;
+        this.enemies.push(dummy);
+      }
+    } else if (tut.step === 2) {
+      // Move to Step 3 once Resonance triggered (or after trying)
+      if (tut.resonanceDone || this.run.turnNumber >= 4) {
+        tut.step = 3;
+      } else {
+        // Keep Harv aligned to try Resonance again cleanly
+        this.run.selectedHero = 'harv';
+        this.run.lockedHero = 'ais';
+      }
+    }
+  }
+
   // =========================================================
   // STAGE CLEAR, REWARDS, VICTORY & DEFEAT
   // =========================================================
@@ -1894,15 +2128,35 @@ export class HarvaisGame {
     this.stageClearDelay = 0.95;
     sfx.playStageClear();
 
+    if (this.run.tutorial.active) {
+      const firstClear = !this.meta.tutorialCompleted;
+      this.meta.tutorialCompleted = true;
+      if (firstClear) {
+        this.meta.cogs += 30;
+        this.run.cogsEarnedThisRun += 30;
+      }
+      saveMetaProgress(this.meta);
+      this.run.tutorial.stepCompleted = true;
+      this.showBanner(t(this.meta.language, 'tutCompleteTitle'), firstClear ? t(this.meta.language, 'tutReward') : undefined);
+      this.emitUI();
+      return;
+    }
+
     // Par-Turn speed bonus Cogs!
     const asc = getAscensionMultipliers(this.run.ascension);
     const par = Math.max(2, this.currentStage.parTurns - asc.parPenalty);
     let bonusCogs = 12 + this.run.stageIndex * 4;
     if (this.run.turnNumber <= par) {
       bonusCogs += 15;
-      this.showBanner('ARENA CLEARED!', `Under Par (${this.run.turnNumber}/${par} turns) • +${bonusCogs} ⚙`);
+      this.showBanner(
+        t(this.meta.language, 'arenaCleared'),
+        t(this.meta.language, 'underPar', { turns: this.run.turnNumber, par, cogs: bonusCogs })
+      );
     } else {
-      this.showBanner('ARENA CLEARED!', `+${bonusCogs} Aether-Cogs`);
+      this.showBanner(
+        t(this.meta.language, 'arenaCleared'),
+        t(this.meta.language, 'cogsEarned', { cogs: bonusCogs })
+      );
     }
 
     this.run.cogsEarnedThisRun += bonusCogs;
@@ -1917,6 +2171,11 @@ export class HarvaisGame {
   }
 
   private openPostBattleRewards(): void {
+    if (this.run.tutorial.active) {
+      // Tutorial stays on completion modal handled in UI overlay
+      this.emitUI();
+      return;
+    }
     // If Final Boss defeated -> Victory!
     if (this.run.stageIndex >= STAGE_BLUEPRINTS.length - 1) {
       this.triggerVictory();
@@ -2050,7 +2309,10 @@ export class HarvaisGame {
       biome: this.currentStage.biome,
       heroes: this.heroes,
       selectedHeroId: this.run.selectedHero,
+      lockedHeroId: this.run.lockedHero,
       tagTeamReady: this.run.tagTeamReady,
+      resonanceLabel: t(this.meta.language, 'resonanceCanvas'),
+      restingLabel: t(this.meta.language, 'restingBadge'),
       enemies: this.enemies,
       afterimages: this.afterimages,
       obstacles: this.obstacles,

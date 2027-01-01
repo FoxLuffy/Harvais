@@ -11,6 +11,8 @@ export type EngineModId = 'siege_v2' | 'turbocharger' | 'ram_plow' | 'scorch_jet
 
 export type BiomeId = 'turnpike' | 'bazaar' | 'citadel';
 
+export type Language = 'en' | 'nl';
+
 export type GameScreen =
   | 'title'
   | 'forge'
@@ -305,6 +307,9 @@ export interface MetaProgress {
   selectedEngineMod: EngineModId;
   unlockedRelics: string[];
   muted: boolean;
+  language: Language;
+  showStory: boolean;
+  tutorialCompleted: boolean;
 }
 
 export interface StageBlueprint {
@@ -333,6 +338,29 @@ export interface TrajectoryResult {
   firstHitPoint: Vec2 | null;
 }
 
+export interface StoryLine {
+  speaker: 'harv' | 'ais' | 'narrator' | 'boss';
+  speakerName: Record<Language, string>;
+  portraitIcon: string;
+  accentColor: string;
+  text: Record<Language, string>;
+}
+
+export interface StorySequence {
+  id: string;
+  title: Record<Language, string>;
+  lines: StoryLine[];
+}
+
+export interface TutorialState {
+  active: boolean;
+  step: number; // 0..3
+  stepCompleted: boolean;
+  inspectedEnemy: boolean;
+  resonanceDone: boolean;
+  pigmentDone: boolean;
+}
+
 export interface RunState {
   screen: GameScreen;
   phase: TurnPhase;
@@ -345,6 +373,7 @@ export interface RunState {
   cogsEarnedThisRun: number;
   selectedHero: HeroId;
   lastLaunchedHero: HeroId | null;
+  lockedHero: HeroId | null; // Mandatory alternation: the hero who just acted rests this turn
   tagTeamReady: boolean;
   comboCount: number;
   turnDamageDealt: number;
@@ -356,5 +385,8 @@ export interface RunState {
   bannerText: string | null;
   bannerSubtext: string | null;
   bannerTimer: number;
+  activeStory: StorySequence | null;
+  storyLineIndex: number;
+  tutorial: TutorialState;
   endReason?: string;
 }

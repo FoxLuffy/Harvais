@@ -200,6 +200,9 @@ export function createDefaultMeta(): MetaProgress {
     selectedEngineMod: 'siege_v2',
     unlockedRelics: [],
     muted: false,
+    language: 'en',
+    showStory: true,
+    tutorialCompleted: false,
   };
 }
 

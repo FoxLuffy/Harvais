@@ -22,7 +22,10 @@ export interface RenderContextData {
   biome: BiomeId;
   heroes: HeroEntity[];
   selectedHeroId: 'harv' | 'ais';
+  lockedHeroId: 'harv' | 'ais' | null;
   tagTeamReady: boolean;
+  resonanceLabel: string;
+  restingLabel: string;
   enemies: EnemyEntity[];
   afterimages: AfterimageEntity[];
   obstacles: ArenaObstacle[];
@@ -197,11 +200,23 @@ export class ArenaRenderer {
     for (const hero of data.heroes) {
       if (hero.active) {
         const isSelected = hero.heroId === data.selectedHeroId;
+        const isLocked = hero.heroId === data.lockedHeroId;
         const isResonanceTarget =
           data.aiming.active &&
           data.aiming.trajectory?.firstHitKind === 'ally' &&
           data.aiming.trajectory.firstHitBodyId === hero.id;
-        this.drawHero(ctx, hero, data.time, isSelected, data.tagTeamReady && isSelected, isResonanceTarget, data.phase);
+        this.drawHero(
+          ctx,
+          hero,
+          data.time,
+          isSelected,
+          isLocked,
+          data.tagTeamReady && isSelected,
+          isResonanceTarget,
+          data.resonanceLabel,
+          data.restingLabel,
+          data.phase
+        );
       }
     }
 
@@ -948,8 +963,11 @@ export class ArenaRenderer {
     hero: HeroEntity,
     time: number,
     isSelected: boolean,
+    isLocked: boolean,
     tagTeamGlow: boolean,
     isResonanceTarget: boolean,
+    resonanceLabel: string,
+    restingLabel: string,
     phase: RenderContextData['phase']
   ): void {
     const r = hero.radius;
@@ -968,7 +986,7 @@ export class ArenaRenderer {
       ctx.fillStyle = 'rgba(20, 14, 30, 0.92)';
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 1.5;
-      const pillW = 132;
+      const pillW = 148;
       const pillH = 22;
       ctx.beginPath();
       ctx.roundRect(hero.x - pillW * 0.5, hero.y - r - 38, pillW, pillH, 10);
@@ -978,7 +996,7 @@ export class ArenaRenderer {
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('⚡ RESONANCE COMBO', hero.x, hero.y - r - 27);
+      ctx.fillText(`⚡ ${resonanceLabel}`, hero.x, hero.y - r - 27);
     } else if (isSelected && phase === 'aim') {
       ctx.save();
       ctx.translate(hero.x, hero.y);
@@ -1018,15 +1036,17 @@ export class ArenaRenderer {
 
     // Hero name pill when in aim phase
     if (phase === 'aim') {
-      ctx.fillStyle = 'rgba(15, 12, 22, 0.78)';
+      const label = isLocked ? `🔒 ${restingLabel}` : hero.name.toUpperCase();
+      const pillW = isLocked ? 74 : 48;
+      ctx.fillStyle = isLocked ? 'rgba(15, 12, 22, 0.65)' : 'rgba(15, 12, 22, 0.85)';
       ctx.beginPath();
-      ctx.roundRect(hero.x - 24, hero.y + r + 5, 48, 15, 6);
+      ctx.roundRect(hero.x - pillW * 0.5, hero.y + r + 5, pillW, 15, 6);
       ctx.fill();
-      ctx.fillStyle = isSelected ? '#fef08a' : '#cbd5e1';
-      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillStyle = isLocked ? '#94a3b8' : isSelected ? '#fef08a' : '#cbd5e1';
+      ctx.font = 'bold 9.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(hero.name.toUpperCase(), hero.x, hero.y + r + 12.5);
+      ctx.fillText(label, hero.x, hero.y + r + 12.5);
     }
 
     ctx.restore();

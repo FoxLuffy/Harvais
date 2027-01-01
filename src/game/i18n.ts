@@ -1,0 +1,534 @@
+import type { EngineModId, Language, PigmentType, SkillRarity } from './types';
+
+type Dict = Record<string, string>;
+
+const EN: Dict = {
+  // General & Title
+  kicker: 'A Tech-ieval Slingshot Roguelike',
+  tagline: 'Dual-hero billiard physics, volatile pigments & game-breaking synergies. Alternate Harv & Ais every turn and collide them for Resonance Combos!',
+  cogsLabel: 'Aether-Cogs',
+  sfxOn: 'SFX On',
+  sfxMuted: 'Muted',
+  settings: 'Settings',
+  close: 'Close',
+  back: 'Back',
+  skip: 'Skip',
+  next: 'Next',
+  continue: 'Continue',
+  launchRun: 'LAUNCH EXPEDITION',
+  tutorialBtn: 'TUTORIAL: PROVING GROUNDS',
+  tutorialDoneTag: 'COMPLETED',
+  tutorialNewTag: 'PLAY FIRST!',
+  forgePaletteBtn: 'THE FORGE & PALETTE',
+  storyPrologueBtn: 'Story Prologue',
+  harvTitle: 'Harv — Piston Paladin',
+  harvCardDesc: 'Heavy Iron-Steed, velocity knockback & Scorched Exhaust. Hit Ais to billiard-launch her at 1.4× with a shockwave!',
+  aisTitle: 'Ais — Chromamancer',
+  aisCardDesc: 'High-speed ricochets & Volatile Pigments. Hit Harv to coat his tires in paint & surge his momentum!',
+  engineLabel: 'Engine',
+  startPigmentLabel: 'Start Pigment',
+  unlockedAsc: 'Unlocked: Ascension 0–{max} • Victories: {wins}',
+
+  // Settings Modal
+  settingsTitle: 'RUNE-SLATE SETTINGS',
+  languageLabel: 'Language / Taal',
+  languageDesc: 'Choose interface, story, and tutorial language.',
+  audioLabel: 'Synthesized Audio (SFX)',
+  audioDesc: 'Engine revs, pigment splashes, and combo chimes.',
+  storyToggleLabel: 'Story & Boss Banter',
+  storyToggleDesc: 'Show narrative cut-ins before biomes and bosses.',
+  on: 'ON',
+  off: 'OFF',
+  replayTutorial: 'Launch Interactive Tutorial',
+  replayPrologue: 'Read Opening Chronicle',
+
+  // Forge & Palette
+  forgeTitle: 'FORGE & PALETTE',
+  tabForge: 'Harv’s Forge',
+  tabPalette: 'Ais’s Palette',
+  permUpgrades: 'Permanent Upgrades',
+  harvEngineMods: 'Harv’s Iron-Steed Engine Mods',
+  aisPigments: 'Ais’s Volatile Pigments',
+  legendaryRelics: 'Unlockable Legendary Relics',
+  maxed: 'MAXED',
+  equipped: 'EQUIPPED',
+  equip: 'EQUIP',
+  startBadge: 'START',
+  setStart: 'SET START',
+  inPool: 'IN POOL',
+
+  // Battle HUD
+  relayBadge: 'RELAY +25%',
+  restingBadge: 'NEXT TURN',
+  harvShort: 'Heavy • Exhaust Trail',
+  harvTires: 'Tires: {pigment}!',
+  leadPickHint: 'Turn 1: Pick Harv or Ais • Drag to aim',
+  mandatoryHint: '{hero}’s turn! Drag to aim • Tap foe to inspect',
+  chaosMotion: 'CHAOS IN MOTION...',
+  enemyTurn: 'ENEMY TURN...',
+  stageCleared: 'STAGE CLEARED!',
+  resonanceCanvas: 'RESONANCE COMBO',
+  activeBuild: 'ACTIVE BUILD',
+  noSkillsYet: 'No skills drafted yet! Clear this arena to draft your first synergy.',
+  retreatTitle: 'Retreat to Title (Keep Cogs)',
+  nextIntent: 'Next Intent:',
+  armorLabel: 'Armor',
+
+  // Draft
+  bossSpoils: 'BOSS SPOILS',
+  encounterSpoils: 'ENCOUNTER SPOILS',
+  draftHeading: 'Draft 1 of 3 Relics',
+  draftSub: 'Party HP: ❤ {hp}/{maxHp} • Stack synergies to break the game!',
+  rerollDraft: 'Reroll Draft ({left} left)',
+
+  // Victory / Defeat
+  victoryKicker: 'THE IRON CROWN FALLS',
+  defeatKicker: 'IRON-STEED STALLED',
+  victoryTitle: 'VICTORY!',
+  defeatTitle: 'DEFEATED',
+  victorySub: 'Harv & Ais shattered The Sovereign Engine on Ascension {asc}!',
+  defeatSub: 'Stopped at {stage} ({title}). {reason}',
+  ledgerTitle: 'Expedition Ledger',
+  stageReached: 'Stage Reached',
+  ascTier: 'Ascension Tier',
+  nextAscUnlocked: '(Next Ascension Unlocked!)',
+  skillsDrafted: 'Skills Drafted',
+  cogsBanked: 'Aether-Cogs Banked This Run: +{run} ⚙ (Total: {total} ⚙)',
+  rideAgain: 'RIDE AGAIN',
+  visitForge: 'VISIT FORGE & PALETTE',
+  returnTitle: 'Return to Title',
+
+  // Tutorial
+  tutTitle: 'PROVING GROUNDS',
+  tutExit: 'Exit Tutorial',
+  tutCompleteTitle: 'TRAINING COMPLETE!',
+  tutCompleteDesc: 'You mastered slingshot bounces, mandatory hero handoffs, Volatile Pigments, and Resonance Combos!',
+  tutReward: '+30 Aether-Cogs awarded to your Forge pouch!',
+  tutStartReal: 'START REAL EXPEDITION',
+  tutStep1Title: 'STEP 1/4 — HARV & SLINGSHOT AIM',
+  tutStep1Desc: 'Drag BACK anywhere in the arena to aim Harv’s dotted bounce line at the Training Knight and release! Notice his fiery Scorched Exhaust trail.',
+  tutStep2Title: 'STEP 2/4 — MANDATORY SWITCH & AIS’S PIGMENTS',
+  tutStep2Desc: 'Heroes MUST alternate every turn—now it’s Ais’s turn! Pick a Pigment below (try Crimson or Cobalt) and launch Ais into an enemy to coat it.',
+  tutStep3Title: 'STEP 3/4 — RESONANCE COMBO!',
+  tutStep3Desc: 'It’s Harv’s turn again! Aim Harv directly INTO Ais (watch for the golden ⚡ RESONANCE COMBO ring!) to billiard-launch her at 1.4× speed with a shockwave!',
+  tutStep4Title: 'STEP 4/4 — INSPECT TELEGRAPHS & FINISH',
+  tutStep4Desc: 'Tap any enemy to inspect its red danger telegraph, then wipe out the remaining dummies to graduate from the Proving Grounds!',
+  tutLockedToast: 'Mandatory Switch! {hero} acts this turn.',
+  relayFloat: 'RELAY BOOST!',
+
+  // Banners
+  arenaCleared: 'ARENA CLEARED!',
+  underPar: 'Under Par ({turns}/{par} turns) • +{cogs} ⚙',
+  cogsEarned: '+{cogs} Aether-Cogs',
+  phase2Title: 'PHASE 2: OVERCLOCKED CORE!',
+  phase2Sub: 'The Sovereign Engine redlines its V-16 Boiler!',
+};
+
+const NL: Dict = {
+  // General & Title
+  kicker: 'Een Tech-ievel Katapult-Roguelike',
+  tagline: 'Twee helden, biljartfysica, vluchtige pigmenten & kapotsterke synergieën. Wissel elke beurt verplicht tussen Harv & Ais en bots ze op elkaar voor Resonantie-Combo’s!',
+  cogsLabel: 'Ether-Tandwielen',
+  sfxOn: 'Geluid Aan',
+  sfxMuted: 'Gedempt',
+  settings: 'Instellingen',
+  close: 'Sluiten',
+  back: 'Terug',
+  skip: 'Overslaan',
+  next: 'Volgende',
+  continue: 'Doorgaan',
+  launchRun: 'START EXPEDITIE',
+  tutorialBtn: 'TUTORIAL: OEFENTERREIN',
+  tutorialDoneTag: 'VOLTOOID',
+  tutorialNewTag: 'SPEEL EERST!',
+  forgePaletteBtn: 'DE SMIDSE & HET PALET',
+  storyPrologueBtn: 'Verhaal-Proloog',
+  harvTitle: 'Harv — Zuiger-Paladijn',
+  harvCardDesc: 'Zwaar IJzerros, snelheidsschade & Verschroeide Uitlaat. Raak Ais om haar als biljartbal met 1,4× snelheid én schokgolf af te schieten!',
+  aisTitle: 'Ais — Chromamant',
+  aisCardDesc: 'Razendsnelle stuiters & Vluchtige Pigmenten. Raak Harv om zijn banden in verf te dopen en hem extra vaart te geven!',
+  engineLabel: 'Motor',
+  startPigmentLabel: 'Startpigment',
+  unlockedAsc: 'Vrijgespeeld: Ascensie 0–{max} • Overwinningen: {wins}',
+
+  // Settings Modal
+  settingsTitle: 'RUNE-LEI INSTELLINGEN',
+  languageLabel: 'Taal / Language',
+  languageDesc: 'Kies de taal voor menu’s, verhaal en tutorial.',
+  audioLabel: 'Gesynthetiseerd Geluid (SFX)',
+  audioDesc: 'Motorgebrul, verfspatten en combo-klanken.',
+  storyToggleLabel: 'Verhaal & Baas-Dialogen',
+  storyToggleDesc: 'Toon korte verhaalscènes voor elk gebied en elke eindbaas.',
+  on: 'AAN',
+  off: 'UIT',
+  replayTutorial: 'Start Interactieve Tutorial',
+  replayPrologue: 'Lees Openingskroniek',
+
+  // Forge & Palette
+  forgeTitle: 'SMIDSE & PALET',
+  tabForge: 'Harvs Smidse',
+  tabPalette: 'Ais’ Palet',
+  permUpgrades: 'Permanente Upgrades',
+  harvEngineMods: 'Harvs IJzerros Motor-Mods',
+  aisPigments: 'Ais’ Vluchtige Pigmenten',
+  legendaryRelics: 'Vrij te spelen Legendarische Relieken',
+  maxed: 'MAX',
+  equipped: 'ACTIEF',
+  equip: 'GEBRUIK',
+  startBadge: 'START',
+  setStart: 'KIES START',
+  inPool: 'IN POOL',
+
+  // Battle HUD
+  relayBadge: 'ESTAFETTE +25%',
+  restingBadge: 'VOLGENDE BEURT',
+  harvShort: 'Zwaar • Uitlaatspoor',
+  harvTires: 'Banden: {pigment}!',
+  leadPickHint: 'Beurt 1: Kies Harv of Ais • Sleep om te richten',
+  mandatoryHint: '{hero} is aan zet! Sleep om te richten • Tik vijand voor info',
+  chaosMotion: 'CHAOS IN BEWEGING...',
+  enemyTurn: 'VIJAND AAN ZET...',
+  stageCleared: 'ARENA GEZUIVERD!',
+  resonanceCanvas: 'RESONANTIE-COMBO',
+  activeBuild: 'ACTIEVE BUILD',
+  noSkillsYet: 'Nog geen vaardigheden gekozen! Zuiver deze arena voor je eerste synergie.',
+  retreatTitle: 'Terug naar Titel (Behoud Tandwielen)',
+  nextIntent: 'Volgende Actie:',
+  armorLabel: 'Pantser',
+
+  // Draft
+  bossSpoils: 'BAASBUIT',
+  encounterSpoils: 'GEVECHTSBUIT',
+  draftHeading: 'Kies 1 van 3 Relieken',
+  draftSub: 'Team-HP: ❤ {hp}/{maxHp} • Stapel synergieën om het spel te breken!',
+  rerollDraft: 'Opnieuw Rollen ({left} over)',
+
+  // Victory / Defeat
+  victoryKicker: 'DE IJZEREN KROON VALT',
+  defeatKicker: 'IJZERROS AFGESLAGEN',
+  victoryTitle: 'OVERWINNING!',
+  defeatTitle: 'VERSLAGEN',
+  victorySub: 'Harv & Ais verbrijzelden De Soevereine Motor op Ascensie {asc}!',
+  defeatSub: 'Gestopt bij {stage} ({title}). {reason}',
+  ledgerTitle: 'Expeditie-Logboek',
+  stageReached: 'Bereikte Fase',
+  ascTier: 'Ascensie-Niveau',
+  nextAscUnlocked: '(Volgende Ascensie Vrijgespeeld!)',
+  skillsDrafted: 'Gekozen Vaardigheden',
+  cogsBanked: 'Ether-Tandwielen Verdiend: +{run} ⚙ (Totaal: {total} ⚙)',
+  rideAgain: 'OPNIEUW RIJDEN',
+  visitForge: 'BEZOEK SMIDSE & PALET',
+  returnTitle: 'Terug naar Titel',
+
+  // Tutorial
+  tutTitle: 'OEFENTERREIN',
+  tutExit: 'Verlaat Tutorial',
+  tutCompleteTitle: 'TRAINING VOLTOOID!',
+  tutCompleteDesc: 'Je beheerst nu stuiterschoten, verplicht wisselen, Vluchtige Pigmenten en Resonantie-Combo’s!',
+  tutReward: '+30 Ether-Tandwielen toegevoegd aan je Smidse-buidel!',
+  tutStartReal: 'START ECHTE EXPEDITIE',
+  tutStep1Title: 'STAP 1/4 — HARV & KATAPULT-RICHTEN',
+  tutStep1Desc: 'Sleep TERUG op het scherm om Harvs stippellijn op de Oefenridder te richten en laat los! Let op zijn brandende Uitlaatspoor.',
+  tutStep2Title: 'STAP 2/4 — VERPLICHT WISSELEN & AIS’ PIGMENTEN',
+  tutStep2Desc: 'Helden wisselen elke beurt VERPLICHT—nu is Ais aan zet! Kies onderaan een Pigment (bijv. Karmozijn of Kobalt) en schiet Ais op een vijand om verf aan te brengen.',
+  tutStep3Title: 'STAP 3/4 — RESONANTIE-COMBO!',
+  tutStep3Desc: 'Harv is weer aan zet! Richt Harv recht OP Ais (zie de gouden ⚡ RESONANTIE-COMBO ring!) om haar met 1,4× snelheid en een schokgolf af te vuren!',
+  tutStep4Title: 'STAP 4/4 — INSPECTEER GEVAREN & MAAK HET AF',
+  tutStep4Desc: 'Tik op een vijand om zijn rode aanvalszone te inspecteren en schakel daarna alle overgebleven poppen uit om te slagen!',
+  tutLockedToast: 'Verplicht wisselen! {hero} is nu aan zet.',
+  relayFloat: 'ESTAFETTE-BOOST!',
+
+  // Banners
+  arenaCleared: 'ARENA GEZUIVERD!',
+  underPar: 'Onder Par ({turns}/{par} beurten) • +{cogs} ⚙',
+  cogsEarned: '+{cogs} Ether-Tandwielen',
+  phase2Title: 'FASE 2: OVERKLOKTE KERN!',
+  phase2Sub: 'De Soevereine Motor jaagt zijn V-16 ketel in het rood!',
+};
+
+const TABLES: Record<Language, Dict> = { en: EN, nl: NL };
+
+export function t(
+  lang: Language,
+  key: string,
+  vars?: Record<string, string | number>
+): string {
+  let str = TABLES[lang]?.[key] ?? EN[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replaceAll(`{${k}}`, String(v));
+    }
+  }
+  return str;
+}
+
+export function tRarity(lang: Language, rarity: SkillRarity): string {
+  if (lang === 'nl') {
+    if (rarity === 'common') return 'GEWOON';
+    if (rarity === 'rare') return 'ZELDZAAM';
+    return 'LEGENDARISCH';
+  }
+  return rarity.toUpperCase();
+}
+
+export const PIGMENT_NL: Record<
+  PigmentType,
+  { name: string; short: string; description: string }
+> = {
+  crimson: {
+    name: 'Karmozijn',
+    short: 'Explosieve Ontlading',
+    description: 'Besmeurde vijanden exploderen bij de volgende treffer en beschadigen nabije vijanden.',
+  },
+  cobalt: {
+    name: 'Kobalt',
+    short: 'Bliksemboog',
+    description: 'Laat kettingbliksem overspringen naar de 2 dichtstbijzijnde vijanden bij impact.',
+  },
+  amber: {
+    name: 'Barnsteen',
+    short: 'Kinetische Impuls',
+    description: 'Barnsteen-doelwitten raken geeft +28% snelheid, +1 stuiter en +4 Schild.',
+  },
+  viridian: {
+    name: 'Smaragd',
+    short: 'Alchemische Breuk',
+    description: 'Breekt vijandelijk Pantser, veroorzaakt Bijtende Brand en verhoogt schade met +30%.',
+  },
+  violet: {
+    name: 'Violet',
+    short: 'Zwaartekrachtdraaikolk',
+    description: 'Trekt nabije vijanden hard naar binnen voor verwoestende kettingbotsingen.',
+  },
+};
+
+export const ENGINE_MOD_NL: Record<
+  EngineModId,
+  { name: string; tagline: string; description: string }
+> = {
+  siege_v2: {
+    name: 'Belegering-V2 Standaard',
+    tagline: 'Gebalanceerd IJzerros',
+    description: 'Betrouwbare rune-zuiger twin. Stevige terugslag en constante uitlaatvlam.',
+  },
+  turbocharger: {
+    name: 'Ether-Turbolader',
+    tagline: 'Hoge-Toeren Stuiter',
+    description: '+18% lanceersnelheid & +2 max stuiters voor Harv, iets lichter chassis.',
+  },
+  ram_plow: {
+    name: 'Stormram-Ploeg',
+    tagline: 'Kolossale Terugslag',
+    description: '+35% massa & +45% terugslag. Slaat vijanden snoeihard tegen de muren.',
+  },
+  scorch_jet: {
+    name: 'Drakenneus-Straal',
+    tagline: 'Vlammend Uitlaatspoor',
+    description: 'Uitlaatspoor is 40% breder, blijft langer branden en doet +65% brandschade.',
+  },
+};
+
+export const UPGRADE_NL: Record<string, { name: string; description: string }> = {
+  chassis_hp: {
+    name: 'Versterkt Chassis',
+    description: '+15 Max Team-HP per rang.',
+  },
+  piston_tuning: {
+    name: 'Rune-Zuiger Afstelling',
+    description: '+10% Basis-Botsingsschade voor beide helden per rang.',
+  },
+  pigment_potency: {
+    name: 'Zuiver Pigment Malen',
+    description: '+15% Pigmentreactie- & Schokgolfschade per rang.',
+  },
+  draught_flask: {
+    name: 'Schildknaaps Elixertank',
+    description: '+8% extra genezing na elk gewonnen gevecht.',
+  },
+  aether_magnet: {
+    name: 'Ether-Tandwiel Magneet',
+    description: '+15% meer Ether-Tandwielen van vijanden & eindbazen.',
+  },
+  draft_reroll: {
+    name: 'Zegel van de Gildemeester',
+    description: '+1 Reliek-Reroll per expeditie (max 3).',
+  },
+};
+
+export const ASCENSION_NL: Array<{ title: string; effect: string }> = [
+  { title: 'Ascensie 0 — Leerlingrit', effect: 'Royale genezing (45%), hoog machtsplafond, direct leuk en vergevingsgezind.' },
+  { title: 'Ascensie 1 — Zwaar IJzer', effect: 'Vijanden krijgen +15% Max HP.' },
+  { title: 'Ascensie 2 — Geslepen Kling', effect: 'Vijandelijke aanvallen doen +15% schade.' },
+  { title: 'Ascensie 3 — Gildebelasting', effect: 'Genezing na gevechten verlaagd naar 32%.' },
+  { title: 'Ascensie 4 — Elite-Patrouilles', effect: 'Meer gevechten bevatten Elite-vijanden met affixen.' },
+  { title: 'Ascensie 5 — Strak Schema', effect: 'Par-beurtbonus is 1 beurt krapper.' },
+  { title: 'Ascensie 6 — Gepantserde Bastions', effect: 'Eindbazen en Elites starten met extra Rune-Pantser.' },
+  { title: 'Ascensie 7 — Overklokte Vijanden', effect: 'Vijanden krijgen totaal +35% Max HP & +25% schade.' },
+  { title: 'Ascensie 8 — Verschroeide Rantsoenen', effect: 'Genezing na gevechten verlaagd naar 22%.' },
+  { title: 'Ascensie 9 — Soeverein Decreet', effect: 'Eindbazen krijgen extra versterkingen & hardere fases.' },
+  { title: 'Ascensie 10 — Grootmeester van de IJzeren Kroon', effect: 'Vijanden +55% HP, +40% schade, overal Elites. Pure glorie.' },
+];
+
+export const SKILL_NL: Record<string, { name: string; description: string; flavor: string }> = {
+  prismatic_echo: {
+    name: 'Prismatische Echo',
+    description: 'Muurstuiters wekken 2 chromatische nabeelden per stapel op die vijanden opzoeken & verven.',
+    flavor: '“Waarom één leerling gooien als licht in drieën breekt?”',
+  },
+  perpetual_resonance: {
+    name: 'Eeuwige Resonantie',
+    description: 'Resonantie-Combo’s geven +2 gratis stuiters, +30% snelheid en +45% schokgolfschade.',
+    flavor: 'Newton huilde; de Gildemeester schreef mee.',
+  },
+  wall_slam_detonation: {
+    name: 'Belegerings-Muurbreker',
+    description: 'Vijanden die tegen een muur knallen exploderen voor 38% (+20%/stapel) van hun Max HP.',
+    flavor: 'Kasseien blijken verrassend effectieve aambeelden.',
+  },
+  catalytic_ignition: {
+    name: 'Katalytische Ontsteking',
+    description: 'Harvs uitlaatspoor ontsteekt Ais’ pigmenten voor 2,1× (+0,6×/stapel) kettingexplosies.',
+    flavor: 'Alchemische verf + rune-octaan = overtreding van het gildereglement.',
+  },
+  billiard_baron: {
+    name: 'Biljart-Baron',
+    description: 'Elke opeenvolgende treffer in één beurt vermenigvuldigt schade met ×1,22 (stapelbaar!).',
+    flavor: 'Hoekzak. Dubbele band. Koninklijke klapper.',
+  },
+  pinball_monarch: {
+    name: 'Flipper-Monarch',
+    description: 'Muurstuiters versnellen helden met +10% per stapel in plaats van af te remmen, +18% schade per stuiter.',
+    flavor: 'Wrijving is slechts een beleefde suggestie.',
+  },
+  chromatic_cascade: {
+    name: 'Chromatische Cascade',
+    description: 'Elke Pigmentreactie verspreidt dat Pigment naar 2 (+1/stapel) nabije vijanden & +30% reactieschade.',
+    flavor: 'Eén druppel verpest het hele wandtapijt.',
+  },
+  nitro_overdrive: {
+    name: 'Nitro-Overdrive',
+    description: 'Harvs snelheidsschade schaalt ×1,45 per stapel. Top-snelheidstreffers ontketenen een schokgolf.',
+    flavor: 'In het rood zingen de runen het luidst.',
+  },
+  tag_team_frenzy: {
+    name: 'Estafette-Overklok',
+    description: 'Elke verplichte heldenwissel geeft +35% extra schade, +20% snelheid en +8 Schild.',
+    flavor: '“Jouw beurt, Blikmans!” “Pas op de verf, Groentje!”',
+  },
+  wax_seal_aegis: {
+    name: 'Lakzegel-Aegis',
+    description: 'Begin elke beurt met +10 Schild (+8/stapel). Resonantie-Combo’s herstellen +8 Schild.',
+    flavor: 'Gecertificeerd door de Kanselarij van Grof Geweld.',
+  },
+  scrap_vampirism: {
+    name: 'Ether-Hevel',
+    description: 'Een vijand verslaan geneest 5 (+3/stapel) Team-HP en geeft +3 Ether-Tandwielen.',
+    flavor: 'Eerst bergen, later rouwen.',
+  },
+  voltaic_axle: {
+    name: 'Voltaïsche As',
+    description: 'Harvs zware treffers slaan bliksem over naar 1 (+1/stapel) nabije vijand voor 60% schade.',
+    flavor: 'Statische lading van ijzeren banden op zijden tapijten.',
+  },
+  pigment_bombard: {
+    name: 'Meesterpalet',
+    description: 'Ais krijgt +2 max stuiters en brengt 2 lagen Pigment aan (×1,5 reactiekracht).',
+    flavor: 'Dubbele grondverf voor maximaal constructief falen.',
+  },
+  double_shift: {
+    name: 'Dubbele Zuigerkracht',
+    description: 'Beide helden krijgen +22% lanceersnelheid en +30% terugslag.',
+    flavor: 'Direct vanuit de tweede versnelling de ruimte in.',
+  },
+  exhaust_furnace: {
+    name: 'Drakenoven-Uitlaat',
+    description: 'Harvs Verschroeide Uitlaat doet +70% schade en laat bredere vuurplassen achter.',
+    flavor: 'Ruikt naar zwavel, ozon en verschroeide tolpoorten.',
+  },
+  chromatic_nova: {
+    name: 'Chromatische Supernova',
+    description: 'Elke 3e treffer van Ais (of elke Resonantie-Combo) ontketent een volle Nova binnen 165px.',
+    flavor: 'Alle vijf verboden pigmenten, geschud, niet geroerd.',
+  },
+  domino_juggernaut: {
+    name: 'Domino-Kolos',
+    description: 'Vijanden die tegen andere vijanden botsen doen 140% (+60%/stapel) bowlingschade aan BEIDE.',
+    flavor: 'Strike! Zelfs de tolpoort telt als kegel.',
+  },
+  painted_ricochet: {
+    name: 'Muurschildering-Stuiter',
+    description: 'Muren beschilderd door Ais geven +30% snelheid bij stuiteren en dopen de held in dat Pigment.',
+    flavor: 'Bordjes met “Natte Verf” worden straal genegeerd.',
+  },
+  crit_crankshaft: {
+    name: 'Uurwerk Krit-Nokkenas',
+    description: '+22% kans op Kritieke Treffer per stapel. Krits doen ×1,85 schade.',
+    flavor: 'Precisietiming op 9.000 toeren per twee weken.',
+  },
+  relic_philosopher_sparkplug: {
+    name: 'Bougie der Wijzen',
+    description: 'Resonantie-Combo’s zetten BEIDE helden in Overdrive (+35% snelheid, +50% schade) en activeren extra reacties!',
+    flavor: 'Verandert loodzware vaart in puur gouden chaos.',
+  },
+  relic_runeslate_exploit: {
+    name: 'Zero-Day Rune-Lei',
+    description: 'De eerste vijand die je elke beurt raakt verliest al zijn Pantser en krijgt ×2,0 schade.',
+    flavor: '“Heb je al geprobeerd hun firewall uit te zetten met een motorfiets?”',
+  },
+  relic_infinite_flywheel: {
+    name: 'Eeuwig Vliegwiel',
+    description: 'Helden negeren 40% vloerwrijving en krijgen +4 stuiters. Elke 4e stuiter vuurt een doelzoekende schicht.',
+    flavor: 'Verboden door drie gilden en twee wetten van de thermodynamica.',
+  },
+};
+
+export const STAGE_NL: Record<number, { biomeName: string; title: string; subtitle: string; stageLabel?: string }> = {
+  0: { biomeName: 'De Kasseien-Tolweg', title: 'Mijlpaal-Hinderlaag', subtitle: 'Wegversperringen & gladde asolie' },
+  1: { biomeName: 'De Kasseien-Tolweg', title: 'Sappeurs-Controlepost', subtitle: 'Smalle doorgangen & explosieve goblins' },
+  2: { biomeName: 'De Kasseien-Tolweg', title: 'De Tolpoort-Kolos', subtitle: 'Gepast betalen in bot geweld', stageLabel: '1-BAAS' },
+  3: { biomeName: 'De Rune-Lei Bazaar', title: 'Prisma-Passage', subtitle: 'Kristallen bumpers & teleporteerkramen' },
+  4: { biomeName: 'De Rune-Lei Bazaar', title: 'Versleutelde Steeg', subtitle: 'Dubbele portalen & razendsnelle stuiters' },
+  5: { biomeName: 'De Rune-Lei Bazaar', title: 'De Groot-Algoritmant', subtitle: 'Berekend geweld & firewall-drones', stageLabel: '2-BAAS' },
+  6: { biomeName: 'Citadel van de IJzeren Kroon', title: 'De Lasergracht-Brug', subtitle: 'Zengende lasergrachten & Koninklijke Mecha-Wachters' },
+  7: { biomeName: 'Citadel van de IJzeren Kroon', title: 'Slinger-Gieterij', subtitle: 'Zwaaiende ijzerslingers & gepantserde voorhoede' },
+  8: { biomeName: 'Citadel van de IJzeren Kroon', title: 'De Soevereine Motor', subtitle: 'Meerfasige Keizerlijke Ketelkern', stageLabel: 'EINDBAAS' },
+};
+
+export const ENEMY_NL: Record<string, { name: string; lore: string }> = {
+  highwayman: {
+    name: 'Struikrover-Ridder',
+    lore: 'Int “wegonderhoudskosten” met een stoomverhitte hellebaard.',
+  },
+  steam_goblin: {
+    name: 'Stoom-Goblin Sappeur',
+    lore: 'Bond een fluitketel op zijn rug en noemde het luchtvaarttechniek.',
+  },
+  toll_juggernaut: {
+    name: 'De Tolpoort-Kolos',
+    lore: 'Alleen gepast geld. Overtreders worden platgewalst tot wettig betaalmiddel.',
+  },
+  signal_mage: {
+    name: 'Signaal-Magiër',
+    lore: 'Zendt ongevraagde vloeken uit over onversleutelde Rune-Lei frequenties.',
+  },
+  drone_hawk: {
+    name: 'Uurwerk Drone-Havik',
+    lore: 'Bezorgt pakketjes—en vlijmscherpe klauwen—binnen twee beurten.',
+  },
+  algorithmancer: {
+    name: 'De Groot-Algoritmant',
+    lore: 'Voorspelt je volgende zet met 12.000 verluchte perkament-spreadsheets.',
+  },
+  mecha_guard: {
+    name: 'Koninklijke Mecha-Wachter',
+    lore: 'Gezworen de IJzeren Kroon te verdedigen, tweemaal daags geolied.',
+  },
+  shield_node: {
+    name: 'Aegis-Relais Pyloon',
+    lore: 'Voedt ondoordringbaar rune-pantser rechtstreeks aan De Soevereine Motor.',
+  },
+  sovereign_engine: {
+    name: 'De Soevereine Motor',
+    lore: 'Een complete middeleeuwse monarchie geperst in één razende V-16 ketel.',
+  },
+};

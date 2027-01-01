@@ -1,5 +1,17 @@
 import { sfx } from '../audio/sfx';
+import { getLocalizedIntentDescription } from '../game/entities';
 import type { HarvaisGame } from '../game/gameState';
+import {
+  ASCENSION_NL,
+  ENEMY_NL,
+  ENGINE_MOD_NL,
+  PIGMENT_NL,
+  SKILL_NL,
+  STAGE_NL,
+  t,
+  tRarity,
+  UPGRADE_NL,
+} from '../game/i18n';
 import {
   ASCENSION_MODIFIERS,
   ENGINE_MOD_CATALOG,
@@ -10,19 +22,48 @@ import {
   saveMetaProgress,
 } from '../game/meta';
 import { getSkillById, SKILL_POOL } from '../game/skills';
-import type { EngineModId, PigmentType } from '../game/types';
+import { PROLOGUE_STORY } from '../game/story';
+import type { EngineModId, Language, PigmentType, SkillDef } from '../game/types';
 
 export class UIOverlay {
   private root: HTMLElement;
   private game: HarvaisGame;
   private forgeTab: 'forge' | 'palette' = 'forge';
   private showDeckModal = false;
+  private showSettingsModal = false;
 
   constructor(root: HTMLElement, game: HarvaisGame) {
     this.root = root;
     this.game = game;
     this.game.subscribe(() => this.render());
     this.render();
+  }
+
+  private lang(): Language {
+    return this.game.meta.language ?? 'en';
+  }
+
+  private locPigment(id: PigmentType) {
+    const base = PIGMENT_CATALOG[id];
+    if (this.lang() === 'nl') {
+      return { ...base, ...PIGMENT_NL[id] };
+    }
+    return base;
+  }
+
+  private locEngineMod(id: EngineModId) {
+    const base = ENGINE_MOD_CATALOG[id];
+    if (this.lang() === 'nl') {
+      return { ...base, ...ENGINE_MOD_NL[id] };
+    }
+    return base;
+  }
+
+  private locSkill(skill: SkillDef) {
+    if (this.lang() === 'nl' && SKILL_NL[skill.id]) {
+      return { ...skill, ...SKILL_NL[skill.id] };
+    }
+    return skill;
   }
 
   public render(): void {
@@ -39,6 +80,14 @@ export class UIOverlay {
     } else if (screen === 'victory' || screen === 'defeat') {
       this.renderEndScreen(screen === 'victory');
     }
+
+    // Overlays that can appear on top of Title or Battle
+    if (this.showSettingsModal) {
+      this.appendSettingsModal();
+    }
+    if (this.game.run.activeStory) {
+      this.appendStoryOverlay();
+    }
   }
 
   // =========================================================
@@ -46,37 +95,39 @@ export class UIOverlay {
   // =========================================================
 
   private renderTitleScreen(): void {
+    const lang = this.lang();
     const { meta } = this.game;
-    const asc = ASCENSION_MODIFIERS[meta.selectedAscension] ?? ASCENSION_MODIFIERS[0];
-    const mod = ENGINE_MOD_CATALOG[meta.selectedEngineMod];
-    const pig = PIGMENT_CATALOG[meta.selectedStartingPigment];
+    const ascBase = ASCENSION_MODIFIERS[meta.selectedAscension] ?? ASCENSION_MODIFIERS[0];
+    const ascLoc = lang === 'nl' ? ASCENSION_NL[meta.selectedAscension] ?? ascBase : ascBase;
+    const mod = this.locEngineMod(meta.selectedEngineMod);
+    const pig = this.locPigment(meta.selectedStartingPigment);
 
     this.root.innerHTML = `
       <div class="modal-screen">
         <div class="hud-row">
-          <span class="mini-btn cog-pill">⚙ ${meta.cogs} Aether-Cogs</span>
-          <button class="mini-btn" id="btn-mute">${meta.muted ? '🔇 Muted' : '🔊 SFX On'}</button>
+          <span class="mini-btn cog-pill">⚙ ${meta.cogs} ${t(lang, 'cogsLabel')}</span>
+          <div class="hud-actions">
+            <button class="mini-btn" id="btn-prologue">📜 ${t(lang, 'storyPrologueBtn')}</button>
+            <button class="mini-btn" id="btn-settings">⚙️ ${t(lang, 'settings')}</button>
+          </div>
         </div>
 
         <div class="title-crest">
-          <div class="title-kicker">A Tech-ieval Slingshot Roguelike</div>
+          <div class="title-kicker">${t(lang, 'kicker')}</div>
           <div class="title-logo">HARVAIS</div>
-          <div class="title-tagline">
-            Dual-hero billiard physics, volatile pigments &amp; game-breaking synergies.<br/>
-            Drag anywhere to slingshot. Collide heroes for <b>Resonance Combos</b>!
-          </div>
+          <div class="title-tagline">${t(lang, 'tagline')}</div>
         </div>
 
         <div class="duo-grid">
           <div class="slate-box">
-            <h3>🏍️ Harv — Piston Paladin</h3>
-            <p>Heavy Iron-Steed, velocity-scaled knockback &amp; <b>Scorched Exhaust</b>. Hit Ais to billiard-launch her at 1.4× with a shockwave!</p>
-            <p style="margin-top:5px;color:#fcd34d;font-weight:700;">Engine: ${mod.name}</p>
+            <h3>🏍️ ${t(lang, 'harvTitle')}</h3>
+            <p>${t(lang, 'harvCardDesc')}</p>
+            <p style="margin-top:5px;color:#fcd34d;font-weight:700;">${t(lang, 'engineLabel')}: ${mod.name}</p>
           </div>
           <div class="slate-box">
-            <h3>🎨 Ais — Chromamancer</h3>
-            <p>High-speed ricochets &amp; <b>Volatile Pigments</b>. Hit Harv to coat his tires in paint &amp; surge his momentum!</p>
-            <p style="margin-top:5px;color:${pig.glow};font-weight:700;">Start Pigment: ${pig.name}</p>
+            <h3>🎨 ${t(lang, 'aisTitle')}</h3>
+            <p>${t(lang, 'aisCardDesc')}</p>
+            <p style="margin-top:5px;color:${pig.glow};font-weight:700;">${t(lang, 'startPigmentLabel')}: ${pig.name}</p>
           </div>
         </div>
 
@@ -84,24 +135,38 @@ export class UIOverlay {
           <div class="asc-controls">
             <button class="asc-btn" id="asc-prev" ${meta.selectedAscension <= 0 ? 'disabled' : ''}>−</button>
             <div style="text-align:center;flex:1;">
-              <div style="font-size:12.5px;font-weight:900;color:#fde08d;">${asc.title}</div>
-              <div style="font-size:10.5px;color:#b5abc2;margin-top:2px;">${asc.effect}</div>
+              <div style="font-size:12.5px;font-weight:900;color:#fde08d;">${ascLoc.title}</div>
+              <div style="font-size:10.5px;color:#b5abc2;margin-top:2px;">${ascLoc.effect}</div>
             </div>
             <button class="asc-btn" id="asc-next" ${meta.selectedAscension >= meta.highestAscensionUnlocked ? 'disabled' : ''}>+</button>
           </div>
           <div style="text-align:center;font-size:10px;color:#94a3b8;">
-            Unlocked: Ascension 0–${meta.highestAscensionUnlocked} • Victories: ${meta.victories}
+            ${t(lang, 'unlockedAsc', { max: meta.highestAscensionUnlocked, wins: meta.victories })}
           </div>
         </div>
 
-        <div style="margin-top:auto;display:flex;flex-direction:column;gap:9px;">
-          <button class="primary-cta" id="btn-play">⚔ LAUNCH EXPEDITION</button>
-          <button class="secondary-cta" id="btn-forge">⚒ THE FORGE &amp; PALETTE (⚙ ${meta.cogs})</button>
+        <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
+          <button class="primary-cta" id="btn-play">⚔ ${t(lang, 'launchRun')}</button>
+          <button class="tutorial-cta" id="btn-tutorial">
+            <span>🎯 ${t(lang, 'tutorialBtn')}</span>
+            <span class="badge ${meta.tutorialCompleted ? 'common' : 'legendary'}">
+              ${meta.tutorialCompleted ? `✓ ${t(lang, 'tutorialDoneTag')}` : t(lang, 'tutorialNewTag')}
+            </span>
+          </button>
+          <button class="secondary-cta" id="btn-forge">⚒ ${t(lang, 'forgePaletteBtn')} (⚙ ${meta.cogs})</button>
         </div>
       </div>
     `;
 
-    this.root.querySelector('#btn-mute')?.addEventListener('click', () => this.game.toggleMute());
+    this.root.querySelector('#btn-settings')?.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.playUiClick();
+      this.showSettingsModal = true;
+      this.render();
+    });
+    this.root.querySelector('#btn-prologue')?.addEventListener('click', () => {
+      this.game.openStory(PROLOGUE_STORY);
+    });
     this.root.querySelector('#asc-prev')?.addEventListener('click', () =>
       this.game.setAscension(meta.selectedAscension - 1)
     );
@@ -109,9 +174,144 @@ export class UIOverlay {
       this.game.setAscension(meta.selectedAscension + 1)
     );
     this.root.querySelector('#btn-play')?.addEventListener('click', () => this.game.startNewRun());
+    this.root.querySelector('#btn-tutorial')?.addEventListener('click', () => this.game.startTutorial());
     this.root.querySelector('#btn-forge')?.addEventListener('click', () =>
       this.game.openScreen('forge')
     );
+  }
+
+  // =========================================================
+  // SETTINGS MODAL (ENGLISH / DUTCH, AUDIO, STORY, TUTORIAL)
+  // =========================================================
+
+  private appendSettingsModal(): void {
+    const lang = this.lang();
+    const { meta } = this.game;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'modal-screen translucent';
+    wrapper.style.zIndex = '25';
+    wrapper.innerHTML = `
+      <div class="hud-row">
+        <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:16px;">⚙️ ${t(lang, 'settingsTitle')}</span>
+        <button class="mini-btn" id="btn-close-settings">✕ ${t(lang, 'close')}</button>
+      </div>
+
+      <div class="slate-box">
+        <h3>🌐 ${t(lang, 'languageLabel')}</h3>
+        <p>${t(lang, 'languageDesc')}</p>
+        <div class="lang-toggle-row">
+          <button class="lang-btn ${lang === 'en' ? 'active' : ''}" id="lang-en">🇬🇧 English</button>
+          <button class="lang-btn ${lang === 'nl' ? 'active' : ''}" id="lang-nl">🇳🇱 Nederlands</button>
+        </div>
+      </div>
+
+      <div class="shop-item">
+        <div class="shop-info">
+          <div class="s-name">🔊 ${t(lang, 'audioLabel')}</div>
+          <div class="s-desc">${t(lang, 'audioDesc')}</div>
+        </div>
+        <button class="buy-btn ${!meta.muted ? 'equipped' : ''}" id="toggle-sfx">
+          ${meta.muted ? t(lang, 'off') : t(lang, 'on')}
+        </button>
+      </div>
+
+      <div class="shop-item">
+        <div class="shop-info">
+          <div class="s-name">📜 ${t(lang, 'storyToggleLabel')}</div>
+          <div class="s-desc">${t(lang, 'storyToggleDesc')}</div>
+        </div>
+        <button class="buy-btn ${meta.showStory ? 'equipped' : ''}" id="toggle-story">
+          ${meta.showStory ? t(lang, 'on') : t(lang, 'off')}
+        </button>
+      </div>
+
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:9px;">
+        <button class="secondary-cta" id="btn-settings-prologue">📜 ${t(lang, 'replayPrologue')}</button>
+        <button class="tutorial-cta" id="btn-settings-tutorial">🎯 ${t(lang, 'replayTutorial')}</button>
+      </div>
+    `;
+
+    this.root.appendChild(wrapper);
+
+    wrapper.querySelector('#btn-close-settings')?.addEventListener('click', () => {
+      sfx.playUiClick();
+      this.showSettingsModal = false;
+      this.render();
+    });
+    wrapper.querySelector('#lang-en')?.addEventListener('click', () => {
+      this.game.setLanguage('en');
+    });
+    wrapper.querySelector('#lang-nl')?.addEventListener('click', () => {
+      this.game.setLanguage('nl');
+    });
+    wrapper.querySelector('#toggle-sfx')?.addEventListener('click', () => {
+      this.game.toggleMute();
+    });
+    wrapper.querySelector('#toggle-story')?.addEventListener('click', () => {
+      this.game.toggleShowStory();
+    });
+    wrapper.querySelector('#btn-settings-prologue')?.addEventListener('click', () => {
+      this.showSettingsModal = false;
+      this.game.openStory(PROLOGUE_STORY);
+    });
+    wrapper.querySelector('#btn-settings-tutorial')?.addEventListener('click', () => {
+      this.showSettingsModal = false;
+      this.game.startTutorial();
+    });
+  }
+
+  // =========================================================
+  // STORY / DIALOGUE CUT-IN OVERLAY
+  // =========================================================
+
+  private appendStoryOverlay(): void {
+    const seq = this.game.run.activeStory;
+    if (!seq) return;
+    const lang = this.lang();
+    const idx = Math.min(this.game.run.storyLineIndex, seq.lines.length - 1);
+    const line = seq.lines[idx];
+    const isLast = idx >= seq.lines.length - 1;
+
+    const dots = seq.lines
+      .map((_, i) => `<span class="story-dot ${i === idx ? 'active' : ''}"></span>`)
+      .join('');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'story-backdrop';
+    overlay.innerHTML = `
+      <div class="story-box" style="border-color:${line.accentColor};">
+        <div class="story-chapter">${seq.title[lang]}</div>
+        <div class="story-speaker-row">
+          <div class="story-portrait" style="border-color:${line.accentColor};">${line.portraitIcon}</div>
+          <div class="story-speaker-name" style="color:${line.accentColor};">${line.speakerName[lang]}</div>
+        </div>
+        <div class="story-text">${line.text[lang]}</div>
+        <div class="story-footer">
+          <div class="story-dots">${dots}</div>
+          <div class="hud-actions">
+            <button class="mini-btn" id="btn-story-skip">${t(lang, 'skip')}</button>
+            <button class="buy-btn select-btn" id="btn-story-next">
+              ${isLast ? `${t(lang, 'continue')} ▶` : `${t(lang, 'next')} →`}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.root.appendChild(overlay);
+
+    overlay.querySelector('#btn-story-skip')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.skipStory();
+    });
+    overlay.querySelector('#btn-story-next')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.advanceStory();
+    });
+    overlay.addEventListener('click', () => {
+      this.game.advanceStory();
+    });
   }
 
   // =========================================================
@@ -119,6 +319,7 @@ export class UIOverlay {
   // =========================================================
 
   private renderForgeScreen(): void {
+    const lang = this.lang();
     const { meta } = this.game;
 
     const upgradesHtml = META_UPGRADES.filter((u) => u.category === this.forgeTab)
@@ -126,16 +327,17 @@ export class UIOverlay {
         const lvl = getUpgradeLevel(meta, u.id);
         const maxed = lvl >= u.maxLevel;
         const cost = getUpgradeCost(u, lvl);
+        const loc = lang === 'nl' && UPGRADE_NL[u.id] ? UPGRADE_NL[u.id] : u;
         return `
           <div class="shop-item">
             <div class="shop-info">
-              <div class="s-name">${u.name} <span style="color:#fcd34d;">(${lvl}/${u.maxLevel})</span></div>
-              <div class="s-desc">${u.description}</div>
+              <div class="s-name">${loc.name} <span style="color:#fcd34d;">(${lvl}/${u.maxLevel})</span></div>
+              <div class="s-desc">${loc.description}</div>
             </div>
             <button class="buy-btn ${maxed ? 'equipped' : ''}" data-upgrade="${u.id}" ${
           maxed || meta.cogs < cost ? 'disabled' : ''
         }>
-              ${maxed ? 'MAXED' : `⚙ ${cost}`}
+              ${maxed ? t(lang, 'maxed') : `⚙ ${cost}`}
             </button>
           </div>
         `;
@@ -146,7 +348,7 @@ export class UIOverlay {
     if (this.forgeTab === 'forge') {
       const modsHtml = (Object.keys(ENGINE_MOD_CATALOG) as EngineModId[])
         .map((id) => {
-          const mod = ENGINE_MOD_CATALOG[id];
+          const mod = this.locEngineMod(id);
           const unlocked = meta.unlockedEngineMods.includes(id);
           const equipped = meta.selectedEngineMod === id;
           return `
@@ -157,9 +359,9 @@ export class UIOverlay {
               </div>
               ${
                 equipped
-                  ? `<button class="buy-btn equipped" disabled>EQUIPPED</button>`
+                  ? `<button class="buy-btn equipped" disabled>${t(lang, 'equipped')}</button>`
                   : unlocked
-                  ? `<button class="buy-btn select-btn" data-equip-mod="${id}">EQUIP</button>`
+                  ? `<button class="buy-btn select-btn" data-equip-mod="${id}">${t(lang, 'equip')}</button>`
                   : `<button class="buy-btn" data-buy-mod="${id}" ${
                       meta.cogs < mod.unlockCost ? 'disabled' : ''
                     }>⚙ ${mod.unlockCost}</button>`
@@ -168,11 +370,11 @@ export class UIOverlay {
           `;
         })
         .join('');
-      specialtyHtml = `<div class="shop-section-title">Harv’s Iron-Steed Engine Mods</div>${modsHtml}`;
+      specialtyHtml = `<div class="shop-section-title">${t(lang, 'harvEngineMods')}</div>${modsHtml}`;
     } else {
       const pigmentsHtml = (Object.keys(PIGMENT_CATALOG) as PigmentType[])
         .map((id) => {
-          const pig = PIGMENT_CATALOG[id];
+          const pig = this.locPigment(id);
           const unlocked = meta.unlockedPigments.includes(id);
           const equipped = meta.selectedStartingPigment === id;
           return `
@@ -183,9 +385,9 @@ export class UIOverlay {
               </div>
               ${
                 equipped
-                  ? `<button class="buy-btn equipped" disabled>START</button>`
+                  ? `<button class="buy-btn equipped" disabled>${t(lang, 'startBadge')}</button>`
                   : unlocked
-                  ? `<button class="buy-btn select-btn" data-equip-pig="${id}">SET START</button>`
+                  ? `<button class="buy-btn select-btn" data-equip-pig="${id}">${t(lang, 'setStart')}</button>`
                   : `<button class="buy-btn" data-buy-pig="${id}" ${
                       meta.cogs < pig.unlockCost ? 'disabled' : ''
                     }>⚙ ${pig.unlockCost}</button>`
@@ -196,7 +398,8 @@ export class UIOverlay {
         .join('');
 
       const relicsHtml = SKILL_POOL.filter((s) => s.unlockCost)
-        .map((r) => {
+        .map((raw) => {
+          const r = this.locSkill(raw);
           const unlocked = meta.unlockedRelics.includes(r.id);
           return `
             <div class="shop-item">
@@ -206,7 +409,7 @@ export class UIOverlay {
               </div>
               ${
                 unlocked
-                  ? `<button class="buy-btn equipped" disabled>IN POOL</button>`
+                  ? `<button class="buy-btn equipped" disabled>${t(lang, 'inPool')}</button>`
                   : `<button class="buy-btn" data-buy-relic="${r.id}" ${
                       meta.cogs < (r.unlockCost ?? 0) ? 'disabled' : ''
                     }>⚙ ${r.unlockCost}</button>`
@@ -217,25 +420,25 @@ export class UIOverlay {
         .join('');
 
       specialtyHtml = `
-        <div class="shop-section-title">Ais’s Volatile Pigments</div>${pigmentsHtml}
-        <div class="shop-section-title">Unlockable Legendary Relics</div>${relicsHtml}
+        <div class="shop-section-title">${t(lang, 'aisPigments')}</div>${pigmentsHtml}
+        <div class="shop-section-title">${t(lang, 'legendaryRelics')}</div>${relicsHtml}
       `;
     }
 
     this.root.innerHTML = `
       <div class="modal-screen">
         <div class="hud-row">
-          <button class="mini-btn" id="btn-back">← Back</button>
-          <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:15px;">FORGE &amp; PALETTE</span>
+          <button class="mini-btn" id="btn-back">← ${t(lang, 'back')}</button>
+          <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:15px;">${t(lang, 'forgeTitle')}</span>
           <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
         </div>
 
         <div class="tab-row">
-          <button class="tab-btn ${this.forgeTab === 'forge' ? 'active' : ''}" id="tab-forge">⚒ Harv’s Forge</button>
-          <button class="tab-btn ${this.forgeTab === 'palette' ? 'active' : ''}" id="tab-palette">🎨 Ais’s Palette</button>
+          <button class="tab-btn ${this.forgeTab === 'forge' ? 'active' : ''}" id="tab-forge">⚒ ${t(lang, 'tabForge')}</button>
+          <button class="tab-btn ${this.forgeTab === 'palette' ? 'active' : ''}" id="tab-palette">🎨 ${t(lang, 'tabPalette')}</button>
         </div>
 
-        <div class="shop-section-title">Permanent Upgrades</div>
+        <div class="shop-section-title">${t(lang, 'permUpgrades')}</div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${upgradesHtml}
           ${specialtyHtml}
@@ -257,7 +460,6 @@ export class UIOverlay {
       this.render();
     });
 
-    // Purchase handlers
     this.root.querySelectorAll<HTMLButtonElement>('[data-upgrade]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.upgrade!;
@@ -340,18 +542,26 @@ export class UIOverlay {
   }
 
   // =========================================================
-  // IN-BATTLE HUD + INSPECT TOOLTIP + BUILD DECK MODAL
+  // IN-BATTLE HUD + TUTORIAL COACH + INSPECT + DECK
   // =========================================================
 
   private renderBattleHUD(): void {
+    const lang = this.lang();
     const { run, meta, currentStage } = this.game;
     const harv = this.game.getHero('harv');
     const ais = this.game.getHero('ais');
     const hpPct = Math.max(0, Math.min(100, (run.partyHp / run.partyMaxHp) * 100));
     const totalSkills = Object.values(run.skills).reduce((a, b) => a + b, 0);
 
-    const harvTagReady = run.lastLaunchedHero === 'ais';
-    const aisTagReady = run.lastLaunchedHero === 'harv';
+    const harvLocked = run.lockedHero === 'harv';
+    const aisLocked = run.lockedHero === 'ais';
+    const harvTagReady = !harvLocked && run.lastLaunchedHero === 'ais';
+    const aisTagReady = !aisLocked && run.lastLaunchedHero === 'harv';
+
+    const nlStage = lang === 'nl' && !run.tutorial.active ? STAGE_NL[currentStage.stageIndex] : undefined;
+    const stageLabel = run.tutorial.active
+      ? t(lang, 'tutTitle')
+      : nlStage?.stageLabel ?? currentStage.stageLabel;
 
     const inspected = run.inspectedEnemyId
       ? this.game.enemies.find((e) => e.id === run.inspectedEnemyId && e.active)
@@ -359,7 +569,7 @@ export class UIOverlay {
 
     const pigmentButtons = meta.unlockedPigments
       .map((pid) => {
-        const info = PIGMENT_CATALOG[pid];
+        const info = this.locPigment(pid);
         const isActive = ais?.activePigment === pid;
         return `
           <button class="pig-btn ${isActive ? 'active' : ''}" data-pig="${pid}"
@@ -371,71 +581,122 @@ export class UIOverlay {
       })
       .join('');
 
+    const activeHeroName = run.selectedHero === 'harv' ? 'Harv' : 'Ais';
     const phaseText =
       run.phase === 'aim'
-        ? 'Drag to aim • Tap foe to inspect'
+        ? run.lockedHero === null
+          ? t(lang, 'leadPickHint')
+          : t(lang, 'mandatoryHint', { hero: activeHeroName })
         : run.phase === 'launch'
         ? run.comboCount > 1
           ? `🔥 ${run.comboCount}× COMBO! (${run.turnDamageDealt} DMG)`
-          : 'CHAOS IN MOTION...'
+          : t(lang, 'chaosMotion')
         : run.phase === 'enemy_turn'
-        ? '⚠ ENEMY TURN...'
-        : '✦ STAGE CLEARED!';
+        ? `⚠ ${t(lang, 'enemyTurn')}`
+        : `✦ ${t(lang, 'stageCleared')}`;
 
-    const inspectHtml = inspected
-      ? `
+    let inspectHtml = '';
+    if (inspected) {
+      const eLoc = lang === 'nl' && ENEMY_NL[inspected.archetype] ? ENEMY_NL[inspected.archetype] : null;
+      const enemyName = eLoc
+        ? inspected.isElite && !inspected.isBoss
+          ? `Elite ${eLoc.name}`
+          : eLoc.name
+        : inspected.name;
+      const enemyLore = eLoc ? eLoc.lore : inspected.lore;
+      const intentDesc = getLocalizedIntentDescription(inspected, lang);
+
+      inspectHtml = `
         <div class="inspect-card">
           <div class="inspect-head">
             <span class="inspect-name">
-              ${inspected.isBoss ? '👑 ' : inspected.isElite ? '✦ ' : ''}${inspected.name}
+              ${inspected.isBoss ? '👑 ' : inspected.isElite ? '✦ ' : ''}${enemyName}
               ${inspected.affix ? `<span class="badge rare" style="margin-left:4px;">${inspected.affix.toUpperCase()}</span>` : ''}
             </span>
             <button class="mini-btn" id="btn-close-inspect">✕</button>
           </div>
           <div class="inspect-stats">
             <span style="color:#fca5a5;">❤ ${inspected.hp}/${inspected.maxHp}</span>
-            ${inspected.armor > 0 ? `<span style="color:#7dd3fc;">🛡 ${inspected.armor} Armor</span>` : ''}
+            ${inspected.armor > 0 ? `<span style="color:#7dd3fc;">🛡 ${inspected.armor} ${t(lang, 'armorLabel')}</span>` : ''}
             ${
               inspected.pigment
-                ? `<span style="color:${PIGMENT_CATALOG[inspected.pigment].glow};">🎨 ${PIGMENT_CATALOG[inspected.pigment].name} ×${inspected.pigmentStacks}</span>`
+                ? `<span style="color:${PIGMENT_CATALOG[inspected.pigment].glow};">🎨 ${this.locPigment(inspected.pigment).name} ×${inspected.pigmentStacks}</span>`
                 : ''
             }
           </div>
-          <div class="inspect-intent"><b>Next Intent:</b> ${inspected.intent.description}</div>
-          <div class="inspect-lore">${inspected.lore}</div>
+          <div class="inspect-intent"><b>${t(lang, 'nextIntent')}</b> ${intentDesc}</div>
+          <div class="inspect-lore">${enemyLore}</div>
         </div>
-      `
-      : '';
+      `;
+    }
 
-    const bannerHtml = run.bannerText
-      ? `
+    // Tutorial Coaching Card (when tutorial is active & not finished & no enemy inspected)
+    let tutorialHtml = '';
+    if (run.tutorial.active && !run.tutorial.stepCompleted && !inspected) {
+      const stepNum = Math.min(3, run.tutorial.step) + 1;
+      tutorialHtml = `
+        <div class="tutorial-coach">
+          <div class="tutorial-coach-head">
+            <span class="tutorial-coach-title">🎯 ${t(lang, `tutStep${stepNum}Title`)}</span>
+          </div>
+          <div class="tutorial-coach-desc">${t(lang, `tutStep${stepNum}Desc`)}</div>
+        </div>
+      `;
+    }
+
+    const tutorialCompleteHtml =
+      run.tutorial.active && run.tutorial.stepCompleted
+        ? `
+          <div class="modal-screen translucent" style="z-index:22;justify-content:center;text-align:center;">
+            <div class="title-kicker">🎯 ${t(lang, 'tutTitle')}</div>
+            <div class="title-logo" style="font-size:30px;">${t(lang, 'tutCompleteTitle')}</div>
+            <div class="slate-box">
+              <p style="font-size:12.5px;color:#f8f2e4;">${t(lang, 'tutCompleteDesc')}</p>
+              ${
+                run.cogsEarnedThisRun > 0
+                  ? `<p style="margin-top:8px;color:#fcd34d;font-weight:800;">⚙ ${t(lang, 'tutReward')}</p>`
+                  : ''
+              }
+            </div>
+            <div style="display:flex;flex-direction:column;gap:9px;margin-top:10px;">
+              <button class="primary-cta" id="btn-tut-start-real">⚔ ${t(lang, 'tutStartReal')}</button>
+              <button class="secondary-cta" id="btn-tut-home">${t(lang, 'returnTitle')}</button>
+            </div>
+          </div>
+        `
+        : '';
+
+    const bannerHtml =
+      run.bannerText && !run.tutorial.active
+        ? `
         <div class="stage-banner">
           <div class="b-title">${run.bannerText}</div>
           ${run.bannerSubtext ? `<div class="b-sub">${run.bannerSubtext}</div>` : ''}
         </div>
       `
-      : '';
+        : '';
 
     const deckModalHtml = this.showDeckModal
       ? `
         <div class="modal-screen translucent" style="z-index:20;">
           <div class="hud-row">
-            <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:16px;">ACTIVE BUILD (${totalSkills})</span>
-            <button class="mini-btn" id="btn-close-deck">✕ Close</button>
+            <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:16px;">${t(lang, 'activeBuild')} (${totalSkills})</span>
+            <button class="mini-btn" id="btn-close-deck">✕ ${t(lang, 'close')}</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;flex:1;overflow-y:auto;">
             ${
               totalSkills === 0
-                ? `<div class="slate-box"><p>No skills drafted yet! Clear this arena to draft your first synergy.</p></div>`
+                ? `<div class="slate-box"><p>${t(lang, 'noSkillsYet')}</p></div>`
                 : Object.entries(run.skills)
                     .map(([id, stacks]) => {
-                      const def = getSkillById(id);
-                      if (!def) return '';
+                      const raw = getSkillById(id);
+                      if (!raw) return '';
+                      const def = this.locSkill(raw);
                       return `
                         <div class="skill-card ${def.rarity}" style="cursor:default;">
                           <div class="skill-top">
                             <span class="skill-title">${def.icon} ${def.name} <span style="color:#fde08d;">×${stacks}</span></span>
-                            <span class="badge ${def.rarity}">${def.rarity.toUpperCase()}</span>
+                            <span class="badge ${def.rarity}">${tRarity(lang, def.rarity)}</span>
                           </div>
                           <div class="skill-desc">${def.description}</div>
                         </div>
@@ -444,7 +705,7 @@ export class UIOverlay {
                     .join('')
             }
           </div>
-          <button class="secondary-cta" id="btn-abandon">Retreat to Title (Keep Cogs)</button>
+          <button class="secondary-cta" id="btn-abandon">${t(lang, 'retreatTitle')}</button>
         </div>
       `
       : '';
@@ -453,13 +714,21 @@ export class UIOverlay {
       <div class="hud-top">
         <div class="hud-row">
           <div class="stage-pill">
-            <span>${currentStage.stageLabel}</span>
-            <span class="turn-tag">T${run.turnNumber}/${currentStage.parTurns} • A${run.ascension}</span>
+            <span>${stageLabel}</span>
+            <span class="turn-tag">${
+              run.tutorial.active
+                ? `T${run.turnNumber}`
+                : `T${run.turnNumber}/${currentStage.parTurns} • A${run.ascension}`
+            }</span>
           </div>
           <div class="hud-actions">
             <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
-            <button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>
-            <button class="mini-btn" id="btn-mute">${meta.muted ? '🔇' : '🔊'}</button>
+            ${
+              run.tutorial.active
+                ? `<button class="mini-btn" id="btn-exit-tut">✕ ${t(lang, 'tutExit')}</button>`
+                : `<button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
+            }
+            <button class="mini-btn" id="btn-settings">⚙️</button>
           </div>
         </div>
         <div class="hud-row">
@@ -472,33 +741,47 @@ export class UIOverlay {
       </div>
 
       ${bannerHtml}
+      ${tutorialHtml}
       ${inspectHtml}
       ${deckModalHtml}
+      ${tutorialCompleteHtml}
 
       <div class="hud-bottom">
         <div class="hero-switch-row">
-          <button class="hero-card-btn harv ${run.selectedHero === 'harv' ? 'selected' : ''}" id="btn-harv">
-            ${harvTagReady ? `<span class="tag-bonus-chip">TAG +25%</span>` : ''}
+          <button class="hero-card-btn harv ${run.selectedHero === 'harv' ? 'selected' : ''} ${harvLocked ? 'locked' : ''}" id="btn-harv">
+            ${
+              harvLocked
+                ? `<span class="locked-chip">🔒 ${t(lang, 'restingBadge')}</span>`
+                : harvTagReady
+                ? `<span class="tag-bonus-chip">${t(lang, 'relayBadge')}</span>`
+                : ''
+            }
             <div class="hero-avatar" style="background:#b45309;border:2px solid #fbbf24;">🏍</div>
             <div class="hero-meta">
               <span class="h-name">HARV</span>
               <span class="h-sub">${
                 harv?.coatedPigment
-                  ? `Tires: ${PIGMENT_CATALOG[harv.coatedPigment].name}!`
-                  : 'Heavy • Exhaust Trail'
+                  ? t(lang, 'harvTires', { pigment: this.locPigment(harv.coatedPigment).name })
+                  : t(lang, 'harvShort')
               }</span>
             </div>
           </button>
 
-          <button class="hero-card-btn ais ${run.selectedHero === 'ais' ? 'selected' : ''}" id="btn-ais">
-            ${aisTagReady ? `<span class="tag-bonus-chip">TAG +25%</span>` : ''}
+          <button class="hero-card-btn ais ${run.selectedHero === 'ais' ? 'selected' : ''} ${aisLocked ? 'locked' : ''}" id="btn-ais">
+            ${
+              aisLocked
+                ? `<span class="locked-chip">🔒 ${t(lang, 'restingBadge')}</span>`
+                : aisTagReady
+                ? `<span class="tag-bonus-chip">${t(lang, 'relayBadge')}</span>`
+                : ''
+            }
             <div class="hero-avatar" style="background:#312e81;border:2px solid ${
               ais ? PIGMENT_CATALOG[ais.activePigment].color : '#38bdf8'
             };">🎨</div>
             <div class="hero-meta">
               <span class="h-name">AIS</span>
               <span class="h-sub">${
-                ais ? PIGMENT_CATALOG[ais.activePigment].short : 'Chromamancer'
+                ais ? this.locPigment(ais.activePigment).short : 'Chromamancer'
               }</span>
             </div>
           </button>
@@ -517,8 +800,19 @@ export class UIOverlay {
     this.root.querySelector('#btn-ais')?.addEventListener('click', () =>
       this.game.selectHero('ais')
     );
-    this.root.querySelector('#btn-mute')?.addEventListener('click', () =>
-      this.game.toggleMute()
+    this.root.querySelector('#btn-settings')?.addEventListener('click', () => {
+      sfx.playUiClick();
+      this.showSettingsModal = true;
+      this.render();
+    });
+    this.root.querySelector('#btn-exit-tut')?.addEventListener('click', () =>
+      this.game.openScreen('title')
+    );
+    this.root.querySelector('#btn-tut-start-real')?.addEventListener('click', () =>
+      this.game.startNewRun()
+    );
+    this.root.querySelector('#btn-tut-home')?.addEventListener('click', () =>
+      this.game.openScreen('title')
     );
     this.root.querySelector('#btn-deck')?.addEventListener('click', () => {
       sfx.playUiClick();
@@ -549,10 +843,12 @@ export class UIOverlay {
   // =========================================================
 
   private renderDraftScreen(): void {
+    const lang = this.lang();
     const { run } = this.game;
 
     const cardsHtml = run.draftChoices
-      .map((skill) => {
+      .map((raw) => {
+        const skill = this.locSkill(raw);
         const owned = run.skills[skill.id] ?? 0;
         return `
           <button class="skill-card ${skill.rarity}" data-skill="${skill.id}">
@@ -564,7 +860,7 @@ export class UIOverlay {
               </span>
               <div class="skill-badges">
                 <span class="badge tag">${skill.tag}</span>
-                <span class="badge ${skill.rarity}">${skill.rarity.toUpperCase()}</span>
+                <span class="badge ${skill.rarity}">${tRarity(lang, skill.rarity)}</span>
               </div>
             </div>
             <div class="skill-desc">${skill.description}</div>
@@ -577,9 +873,11 @@ export class UIOverlay {
     this.root.innerHTML = `
       <div class="modal-screen translucent">
         <div class="draft-header">
-          <div class="title-kicker">${this.game.currentStage.isBoss ? '👑 BOSS SPOILS' : '✦ ENCOUNTER SPOILS'}</div>
-          <h2>Draft 1 of 3 Relics</h2>
-          <p>Party HP: ❤ ${run.partyHp}/${run.partyMaxHp} • Stack synergies to break the game!</p>
+          <div class="title-kicker">${
+            this.game.currentStage.isBoss ? `👑 ${t(lang, 'bossSpoils')}` : `✦ ${t(lang, 'encounterSpoils')}`
+          }</div>
+          <h2>${t(lang, 'draftHeading')}</h2>
+          <p>${t(lang, 'draftSub', { hp: run.partyHp, maxHp: run.partyMaxHp })}</p>
         </div>
 
         <div class="draft-list">
@@ -588,7 +886,7 @@ export class UIOverlay {
 
         ${
           run.rerollsLeft > 0
-            ? `<button class="secondary-cta" id="btn-reroll">🎲 Reroll Draft (${run.rerollsLeft} left)</button>`
+            ? `<button class="secondary-cta" id="btn-reroll">🎲 ${t(lang, 'rerollDraft', { left: run.rerollsLeft })}</button>`
             : ''
         }
       </div>
@@ -610,35 +908,39 @@ export class UIOverlay {
   // =========================================================
 
   private renderEndScreen(victory: boolean): void {
+    const lang = this.lang();
     const { run, meta } = this.game;
     const totalSkills = Object.values(run.skills).reduce((a, b) => a + b, 0);
+    const nlStage = lang === 'nl' ? STAGE_NL[this.game.currentStage.stageIndex] : undefined;
+    const stageLabel = nlStage?.stageLabel ?? this.game.currentStage.stageLabel;
+    const stageTitle = nlStage?.title ?? this.game.currentStage.title;
 
     this.root.innerHTML = `
       <div class="modal-screen" style="justify-content:center;text-align:center;">
-        <div class="title-kicker">${victory ? '👑 THE IRON CROWN FALLS' : '⚙ IRON-STEED STALLED'}</div>
-        <div class="title-logo" style="font-size:34px;">${victory ? 'VICTORY!' : 'DEFEATED'}</div>
+        <div class="title-kicker">${victory ? `👑 ${t(lang, 'victoryKicker')}` : `⚙ ${t(lang, 'defeatKicker')}`}</div>
+        <div class="title-logo" style="font-size:34px;">${victory ? t(lang, 'victoryTitle') : t(lang, 'defeatTitle')}</div>
         <div class="title-tagline">
           ${
             victory
-              ? `Harv &amp; Ais shattered The Sovereign Engine on Ascension ${run.ascension}!`
-              : `Stopped at ${this.game.currentStage.stageLabel} (${this.game.currentStage.title}). ${run.endReason ?? ''}`
+              ? t(lang, 'victorySub', { asc: run.ascension })
+              : t(lang, 'defeatSub', { stage: stageLabel, title: stageTitle, reason: run.endReason ?? '' })
           }
         </div>
 
         <div class="slate-box" style="text-align:left;margin:10px 0;">
-          <h3>Expedition Ledger</h3>
-          <p>Stage Reached: <b>${this.game.currentStage.stageLabel} — ${this.game.currentStage.title}</b></p>
-          <p>Ascension Tier: <b>Ascension ${run.ascension}</b> ${
-            victory && run.ascension < 10 ? `<span style="color:#4ade80;">(Next Ascension Unlocked!)</span>` : ''
+          <h3>${t(lang, 'ledgerTitle')}</h3>
+          <p>${t(lang, 'stageReached')}: <b>${stageLabel} — ${stageTitle}</b></p>
+          <p>${t(lang, 'ascTier')}: <b>Ascension ${run.ascension}</b> ${
+            victory && run.ascension < 10 ? `<span style="color:#4ade80;">${t(lang, 'nextAscUnlocked')}</span>` : ''
           }</p>
-          <p>Skills Drafted: <b>${totalSkills}</b></p>
-          <p style="color:#fcd34d;margin-top:4px;font-weight:800;">Aether-Cogs Banked This Run: +${run.cogsEarnedThisRun} ⚙ (Total: ${meta.cogs} ⚙)</p>
+          <p>${t(lang, 'skillsDrafted')}: <b>${totalSkills}</b></p>
+          <p style="color:#fcd34d;margin-top:4px;font-weight:800;">${t(lang, 'cogsBanked', { run: run.cogsEarnedThisRun, total: meta.cogs })}</p>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <button class="primary-cta" id="btn-again">⚔ RIDE AGAIN</button>
-          <button class="secondary-cta" id="btn-forge">⚒ VISIT FORGE &amp; PALETTE (⚙ ${meta.cogs})</button>
-          <button class="mini-btn" id="btn-title" style="justify-content:center;padding:9px;">Return to Title</button>
+          <button class="primary-cta" id="btn-again">⚔ ${t(lang, 'rideAgain')}</button>
+          <button class="secondary-cta" id="btn-forge">⚒ ${t(lang, 'visitForge')} (⚙ ${meta.cogs})</button>
+          <button class="mini-btn" id="btn-title" style="justify-content:center;padding:9px;">${t(lang, 'returnTitle')}</button>
         </div>
       </div>
     `;
