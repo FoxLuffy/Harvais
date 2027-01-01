@@ -1,0 +1,360 @@
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export type HeroId = 'harv' | 'ais';
+
+export type PigmentType = 'crimson' | 'cobalt' | 'amber' | 'viridian' | 'violet';
+
+export type EngineModId = 'siege_v2' | 'turbocharger' | 'ram_plow' | 'scorch_jet';
+
+export type BiomeId = 'turnpike' | 'bazaar' | 'citadel';
+
+export type GameScreen =
+  | 'title'
+  | 'forge'
+  | 'playing'
+  | 'draft'
+  | 'victory'
+  | 'defeat';
+
+export type TurnPhase =
+  | 'aim'
+  | 'launch'
+  | 'enemy_turn'
+  | 'stage_clear';
+
+export type WallSide = 'left' | 'right' | 'top' | 'bottom';
+
+export type ObstacleKind =
+  | 'bumper_rect'
+  | 'prism_pillar'
+  | 'oil_slick'
+  | 'teleporter'
+  | 'laser_moat'
+  | 'pendulum';
+
+export interface ArenaBounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export interface ArenaObstacle {
+  id: string;
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  // For rect / laser_moat
+  w?: number;
+  h?: number;
+  // For circles (prism_pillar, oil_slick, teleporter, pendulum bob)
+  radius?: number;
+  // For teleporters
+  pairId?: string;
+  color?: string;
+  // For pendulum
+  anchorX?: number;
+  anchorY?: number;
+  armLength?: number;
+  angle?: number;
+  angularSpeed?: number;
+  // For laser moat
+  active?: boolean;
+  damage?: number;
+  // Visual pulse
+  hitFlash?: number;
+  label?: string;
+}
+
+export interface PhysicsBody {
+  id: string;
+  kind: 'hero' | 'enemy' | 'afterimage';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  mass: number;
+  restitution: number;
+  friction: number;
+  active: boolean;
+  bounces: number;
+  maxBounces: number;
+  teleportCooldown: number;
+  laserCooldown: number;
+  immovable?: boolean;
+}
+
+export interface HeroEntity extends PhysicsBody {
+  kind: 'hero';
+  heroId: HeroId;
+  name: string;
+  title: string;
+  angle: number;
+  baseSpeed: number;
+  baseDamage: number;
+  // Ais active pigment or Harv's coated pigment from Resonance
+  activePigment: PigmentType;
+  coatedPigment: PigmentType | null;
+  coatedTurns: number;
+  // Visual state
+  hitFlash: number;
+  resonanceGlow: number;
+  lastTrailX: number;
+  lastTrailY: number;
+  wasLaunchedThisTurn: boolean;
+}
+
+export type EnemyArchetype =
+  | 'highwayman'
+  | 'steam_goblin'
+  | 'toll_juggernaut'
+  | 'signal_mage'
+  | 'drone_hawk'
+  | 'algorithmancer'
+  | 'mecha_guard'
+  | 'shield_node'
+  | 'sovereign_engine';
+
+export type EnemyIntentType =
+  | 'melee_cleave'
+  | 'charge_line'
+  | 'bomb_lob'
+  | 'laser_beam'
+  | 'summon'
+  | 'grid_strike'
+  | 'shield_wall'
+  | 'overclock_nova';
+
+export type EliteAffix = 'armored' | 'volatile' | 'swift' | 'thorns';
+
+export interface EnemyIntent {
+  type: EnemyIntentType;
+  damage: number;
+  targetX: number;
+  targetY: number;
+  angle: number;
+  radius?: number;
+  width?: number;
+  range?: number;
+  description: string;
+  summonKind?: EnemyArchetype;
+  gridCells?: Array<{ x: number; y: number; r: number }>;
+}
+
+export interface EnemyEntity extends PhysicsBody {
+  kind: 'enemy';
+  archetype: EnemyArchetype;
+  name: string;
+  lore: string;
+  isBoss: boolean;
+  isElite: boolean;
+  affix?: EliteAffix;
+  hp: number;
+  maxHp: number;
+  armor: number;
+  maxArmor: number;
+  pigment: PigmentType | null;
+  pigmentStacks: number;
+  poisonTurns: number;
+  intent: EnemyIntent;
+  intentIndex: number;
+  phase: number; // for multi-phase bosses
+  hitFlash: number;
+  squash: number;
+  facing: number;
+  cogReward: number;
+  wallSlamCooldown: number;
+  exhaustCooldown: number;
+}
+
+export interface AfterimageEntity extends PhysicsBody {
+  kind: 'afterimage';
+  pigment: PigmentType;
+  damage: number;
+  life: number;
+  maxLife: number;
+  hitIds: Set<string>;
+}
+
+export interface ExhaustNode {
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  life: number;
+  maxLife: number;
+  pigment: PigmentType | null;
+  ignited: boolean;
+}
+
+export interface PaintedWallSegment {
+  side: WallSide;
+  pos: number; // x for top/bottom, y for left/right
+  length: number;
+  pigment: PigmentType;
+  life: number;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  color: string;
+  alpha: number;
+  life: number;
+  maxLife: number;
+  drag: number;
+  glow?: boolean;
+  shape?: 'circle' | 'spark' | 'ring' | 'shard';
+  rotation?: number;
+  vRot?: number;
+}
+
+export interface LightningArc {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  points: Vec2[];
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  subtext?: string;
+  color: string;
+  scale: number;
+  life: number;
+  maxLife: number;
+  isCrit?: boolean;
+}
+
+export interface ShockwaveRing {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  lineWidth: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface FloorDecal {
+  kind: 'splatter' | 'skid' | 'scorch';
+  x: number;
+  y: number;
+  x2?: number;
+  y2?: number;
+  radius: number;
+  color: string;
+  alpha: number;
+  seed: number;
+}
+
+export type SkillRarity = 'common' | 'rare' | 'legendary';
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  rarity: SkillRarity;
+  tag: 'HARV' | 'AIS' | 'SYNERGY' | 'RELIC';
+  description: string;
+  flavor: string;
+  maxStacks: number;
+  unlockCost?: number; // If defined, must be unlocked in Forge & Palette first
+  icon: string;
+}
+
+export interface RunSkillStack {
+  id: string;
+  stacks: number;
+}
+
+export interface MetaUpgradeDef {
+  id: string;
+  name: string;
+  category: 'forge' | 'palette';
+  description: string;
+  maxLevel: number;
+  baseCost: number;
+  costStep: number;
+}
+
+export interface MetaProgress {
+  cogs: number;
+  totalRuns: number;
+  victories: number;
+  highestAscensionUnlocked: number;
+  selectedAscension: number;
+  upgrades: Record<string, number>;
+  unlockedPigments: PigmentType[];
+  selectedStartingPigment: PigmentType;
+  unlockedEngineMods: EngineModId[];
+  selectedEngineMod: EngineModId;
+  unlockedRelics: string[];
+  muted: boolean;
+}
+
+export interface StageBlueprint {
+  biome: BiomeId;
+  biomeName: string;
+  stageIndex: number; // 0..8 (3 per biome)
+  stageLabel: string; // e.g., "1-1", "1-2", "1-BOSS"
+  title: string;
+  subtitle: string;
+  isBoss: boolean;
+  parTurns: number;
+  obstacles: ArenaObstacle[];
+  spawns: Array<{
+    archetype: EnemyArchetype;
+    x: number;
+    y: number;
+    isElite?: boolean;
+  }>;
+}
+
+export interface TrajectoryResult {
+  points: Vec2[];
+  bouncePoint: Vec2 | null;
+  firstHitBodyId: string | null;
+  firstHitKind: 'enemy' | 'ally' | null;
+  firstHitPoint: Vec2 | null;
+}
+
+export interface RunState {
+  screen: GameScreen;
+  phase: TurnPhase;
+  ascension: number;
+  stageIndex: number;
+  turnNumber: number;
+  partyHp: number;
+  partyMaxHp: number;
+  partyShield: number;
+  cogsEarnedThisRun: number;
+  selectedHero: HeroId;
+  lastLaunchedHero: HeroId | null;
+  tagTeamReady: boolean;
+  comboCount: number;
+  turnDamageDealt: number;
+  resonanceTriggeredThisTurn: boolean;
+  skills: Record<string, number>;
+  draftChoices: SkillDef[];
+  rerollsLeft: number;
+  inspectedEnemyId: string | null;
+  bannerText: string | null;
+  bannerSubtext: string | null;
+  bannerTimer: number;
+  endReason?: string;
+}

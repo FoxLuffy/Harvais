@@ -1,0 +1,18 @@
+{
+  "name": "HARVAIS — Tech-ieval Slingshot Roguelike",
+  "short_name": "HARVAIS",
+  "description": "A turn-based tech-ieval slingshot roguelike starring Harv the Piston Paladin and Ais the Chromamancer.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120f17",
+  "theme_color": "#1c1624",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,2099 @@
+import { sfx } from '../audio/sfx';
+import {
+  ARENA_BOUNDS,
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  clamp,
+  dist,
+  norm,
+  predictTrajectory,
+  stepPhysics,
+  updatePendulums,
+} from '../engine/physics';
+import type {
+  BodyHitEvent,
+  LaserHitEvent,
+  ObstacleHitEvent,
+  TeleportEvent,
+  WallHitEvent,
+} from '../engine/physics';
+import { computeEnemyIntent, createEnemy, createHeroes, nextEntityId } from './entities';
+import { cloneStageBlueprint, STAGE_BLUEPRINTS } from './maps';
+import {
+  ENGINE_MOD_CATALOG,
+  getAscensionMultipliers,
+  getUpgradeLevel,
+  loadMetaProgress,
+  PIGMENT_CATALOG,
+  saveMetaProgress,
+} from './meta';
+import { ArenaRenderer } from './renderer';
+import { rollDraftChoices } from './skills';
+import type {
+  AfterimageEntity,
+  ArenaObstacle,
+  BiomeId,
+  EnemyEntity,
+  ExhaustNode,
+  FloatingText,
+  HeroEntity,
+  HeroId,
+  LightningArc,
+  MetaProgress,
+  PaintedWallSegment,
+  Particle,
+  PhysicsBody,
+  PigmentType,
+  RunState,
+  ShockwaveRing,
+  SkillDef,
+  StageBlueprint,
+  TrajectoryResult,
+  Vec2,
+} from './types';
+
+export type UIListener = () => void;
+
+export class HarvaisGame {
+  public meta: MetaProgress;
+  public run: RunState;
+  public currentStage: StageBlueprint;
+  public heroes: HeroEntity[] = [];
+  public enemies: EnemyEntity[] = [];
+  public obstacles: ArenaObstacle[] = [];
+  public afterimages: AfterimageEntity[] = [];
+  public exhaustNodes: ExhaustNode[] = [];
+  public paintedWalls: PaintedWallSegment[] = [];
+  public particles: Particle[] = [];
+  public lightningArcs: LightningArc[] = [];
+  public shockwaves: ShockwaveRing[] = [];
+  public floatingTexts: FloatingText[] = [];
+
+  private renderer: ArenaRenderer;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private listeners = new Set<UIListener>();
+
+  // Animation & feel state
+  private time = 0;
+  private lastFrameMs = 0;
+  private hitStopTimer = 0;
+  private shakeMag = 0;
+  private shakeX = 0;
+  private shakeY = 0;
+  private launchElapsed = 0;
+  private enemyTurnQueue: EnemyEntity[] = [];
+  private enemyTurnDelay = 0;
+  private stageClearDelay = 0;
+  private firstHitEnemyIdThisTurn: string | null = null;
+  private aisHitsThisTurn = 0;
+  private totalBouncesThisTurn = 0;
+  private tagTeamActiveThisTurn = false;
+  private resonanceCooldown = 0;
+
+  // Pointer / Slingshot Aim state
+  private pointerDown = false;
+  private pointerId: number | null = null;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragCurrX = 0;
+  private dragCurrY = 0;
+  private aimActive = false;
+  private aimDirX = 0;
+  private aimDirY = -1;
+  private aimPullRatio = 0;
+  private aimTrajectory: TrajectoryResult | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable');
+    this.ctx = ctx;
+    this.renderer = new ArenaRenderer();
+
+    this.meta = loadMetaProgress();
+    sfx.setMuted(this.meta.muted);
+
+    this.currentStage = cloneStageBlueprint(0);
+    this.run = this.createInitialRunState();
+    this.setupPreviewArena();
+    this.bindInput();
+  }
+
+  public subscribe(listener: UIListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emitUI(): void {
+    for (const fn of this.listeners) fn();
+  }
+
+  public startLoop(): void {
+    this.lastFrameMs = performance.now();
+    const tick = (now: number) => {
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameMs) / 1000));
+      this.lastFrameMs = now;
+      this.update(rawDt);
+      this.render();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  private createInitialRunState(): RunState {
+    const hpBonus = getUpgradeLevel(this.meta, 'chassis_hp') * 15;
+    const maxHp = 110 + hpBonus;
+    return {
+      screen: 'title',
+      phase: 'aim',
+      ascension: this.meta.selectedAscension,
+      stageIndex: 0,
+      turnNumber: 1,
+      partyHp: maxHp,
+      partyMaxHp: maxHp,
+      partyShield: 0,
+      cogsEarnedThisRun: 0,
+      selectedHero: 'harv',
+      lastLaunchedHero: null,
+      tagTeamReady: false,
+      comboCount: 0,
+      turnDamageDealt: 0,
+      resonanceTriggeredThisTurn: false,
+      skills: {},
+      draftChoices: [],
+      rerollsLeft: getUpgradeLevel(this.meta, 'draft_reroll'),
+      inspectedEnemyId: null,
+      bannerText: null,
+      bannerSubtext: null,
+      bannerTimer: 0,
+    };
+  }
+
+  private setupPreviewArena(): void {
+    const { harv, ais } = createHeroes(this.meta);
+    this.heroes = [harv, ais];
+    this.currentStage = cloneStageBlueprint(0);
+    this.obstacles = this.currentStage.obstacles;
+    this.enemies = this.currentStage.spawns.map((s) =>
+      createEnemy(s.archetype, s.x, s.y, 0, s.isElite, this.heroes)
+    );
+    this.renderer.clearDecals();
+  }
+
+  // =========================================================
+  // NAVIGATION & META ACTIONS
+  // =========================================================
+
+  public openScreen(screen: RunState['screen']): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.screen = screen;
+    this.emitUI();
+  }
+
+  public toggleMute(): void {
+    this.meta.muted = !this.meta.muted;
+    sfx.setMuted(this.meta.muted);
+    saveMetaProgress(this.meta);
+    if (!this.meta.muted) {
+      sfx.unlock();
+      sfx.playUiClick();
+    }
+    this.emitUI();
+  }
+
+  public setAscension(level: number): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    const clamped = clamp(level, 0, this.meta.highestAscensionUnlocked);
+    this.meta.selectedAscension = clamped;
+    this.run.ascension = clamped;
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  public startNewRun(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.meta.totalRuns++;
+    saveMetaProgress(this.meta);
+
+    this.run = this.createInitialRunState();
+    this.run.screen = 'playing';
+    this.run.ascension = this.meta.selectedAscension;
+    const { harv, ais } = createHeroes(this.meta);
+    this.heroes = [harv, ais];
+    this.loadStage(0);
+    this.emitUI();
+  }
+
+  public selectHero(heroId: HeroId): void {
+    if (this.run.phase !== 'aim') return;
+    if (this.run.selectedHero === heroId) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.selectedHero = heroId;
+    this.run.tagTeamReady =
+      this.run.lastLaunchedHero !== null && this.run.lastLaunchedHero !== heroId;
+    this.run.inspectedEnemyId = null;
+    this.emitUI();
+  }
+
+  public selectAisPigment(pigment: PigmentType): void {
+    if (!this.meta.unlockedPigments.includes(pigment)) return;
+    const ais = this.getHero('ais');
+    if (!ais) return;
+    sfx.unlock();
+    sfx.playPigmentSplash(pigment);
+    ais.activePigment = pigment;
+    this.emitUI();
+  }
+
+  public pickDraftSkill(skillId: string): void {
+    sfx.unlock();
+    sfx.playStageClear();
+    this.run.skills[skillId] = (this.run.skills[skillId] ?? 0) + 1;
+    this.run.draftChoices = [];
+
+    const nextStage = this.run.stageIndex + 1;
+    if (nextStage >= STAGE_BLUEPRINTS.length) {
+      this.triggerVictory();
+      return;
+    }
+
+    this.run.screen = 'playing';
+    this.loadStage(nextStage);
+    this.emitUI();
+  }
+
+  public rerollDraft(): void {
+    if (this.run.rerollsLeft <= 0) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.rerollsLeft--;
+    this.run.draftChoices = rollDraftChoices(
+      this.run.skills,
+      this.meta,
+      this.currentStage.isBoss
+    );
+    this.emitUI();
+  }
+
+  public clearInspectedEnemy(): void {
+    if (this.run.inspectedEnemyId !== null) {
+      this.run.inspectedEnemyId = null;
+      this.emitUI();
+    }
+  }
+
+  // =========================================================
+  // STAGE SETUP
+  // =========================================================
+
+  private loadStage(stageIndex: number): void {
+    this.run.stageIndex = stageIndex;
+    this.run.phase = 'aim';
+    this.run.turnNumber = 1;
+    this.run.comboCount = 0;
+    this.run.turnDamageDealt = 0;
+    this.run.inspectedEnemyId = null;
+    this.run.lastLaunchedHero = null;
+    this.run.tagTeamReady = false;
+
+    this.currentStage = cloneStageBlueprint(stageIndex);
+    this.obstacles = this.currentStage.obstacles;
+    this.afterimages = [];
+    this.exhaustNodes = [];
+    this.paintedWalls = [];
+    this.particles = [];
+    this.lightningArcs = [];
+    this.shockwaves = [];
+    this.floatingTexts = [];
+    this.renderer.clearDecals();
+
+    // Position duo cleanly at bottom deployment line
+    const harv = this.getHero('harv');
+    const ais = this.getHero('ais');
+    if (harv && ais) {
+      harv.x = 188;
+      harv.y = 720;
+      harv.vx = 0;
+      harv.vy = 0;
+      harv.angle = -Math.PI / 2;
+      harv.coatedPigment = null;
+      harv.coatedTurns = 0;
+      harv.active = true;
+
+      ais.x = 352;
+      ais.y = 720;
+      ais.vx = 0;
+      ais.vy = 0;
+      ais.angle = -Math.PI / 2;
+      ais.active = true;
+    }
+
+    // Spawn enemies + Ascension extra elite promotions
+    const asc = getAscensionMultipliers(this.run.ascension);
+    let elitePromotions = asc.extraElites;
+    this.enemies = this.currentStage.spawns.map((s) => {
+      let makeElite = Boolean(s.isElite);
+      if (!makeElite && elitePromotions > 0 && !this.currentStage.isBoss) {
+        makeElite = true;
+        elitePromotions--;
+      }
+      return createEnemy(s.archetype, s.x, s.y, this.run.ascension, makeElite, this.heroes);
+    });
+
+    // Ascension 9+ adds a guard add on boss arenas
+    if (this.currentStage.isBoss && asc.bossOverdrive) {
+      const addType =
+        this.currentStage.biome === 'turnpike'
+          ? 'highwayman'
+          : this.currentStage.biome === 'bazaar'
+          ? 'signal_mage'
+          : 'mecha_guard';
+      this.enemies.push(createEnemy(addType, 270, 380, this.run.ascension, true, this.heroes));
+    }
+
+    // Apply start-of-turn shield from Wax-Seal Aegis
+    this.applyTurnStartEffects();
+
+    this.showBanner(
+      `${this.currentStage.stageLabel} • ${this.currentStage.title}`,
+      this.currentStage.biomeName
+    );
+  }
+
+  private applyTurnStartEffects(): void {
+    const aegis = this.skillRank('wax_seal_aegis');
+    if (aegis > 0) {
+      const gain = 10 + (aegis - 1) * 8;
+      this.run.partyShield = Math.max(this.run.partyShield, gain);
+    }
+
+    // Tick Harv's coated turns
+    const harv = this.getHero('harv');
+    if (harv && harv.coatedTurns > 0) {
+      harv.coatedTurns--;
+      if (harv.coatedTurns <= 0) harv.coatedPigment = null;
+    }
+  }
+
+  private showBanner(text: string, subtext?: string): void {
+    this.run.bannerText = text;
+    this.run.bannerSubtext = subtext ?? null;
+    this.run.bannerTimer = 2.1;
+    this.emitUI();
+  }
+
+  // =========================================================
+  // HELPERS
+  // =========================================================
+
+  public getHero(heroId: HeroId): HeroEntity | undefined {
+    return this.heroes.find((h) => h.heroId === heroId);
+  }
+
+  public skillRank(id: string): number {
+    return this.run.skills[id] ?? 0;
+  }
+
+  private getPigmentDamageMult(): number {
+    return 1 + getUpgradeLevel(this.meta, 'pigment_potency') * 0.15;
+  }
+
+  private addHitStop(sec: number): void {
+    this.hitStopTimer = Math.max(this.hitStopTimer, sec);
+  }
+
+  private addShake(mag: number): void {
+    this.shakeMag = Math.max(this.shakeMag, mag);
+  }
+
+  private spawnFloat(
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    scale = 1,
+    isCrit = false,
+    subtext?: string
+  ): void {
+    this.floatingTexts.push({
+      x: clamp(x, 48, CANVAS_WIDTH - 48),
+      y: clamp(y, 125, CANVAS_HEIGHT - 140),
+      vy: isCrit ? -68 : -48,
+      text,
+      subtext,
+      color,
+      scale,
+      life: isCrit ? 1.05 : 0.82,
+      maxLife: isCrit ? 1.05 : 0.82,
+      isCrit,
+    });
+  }
+
+  private spawnShockwave(
+    x: number,
+    y: number,
+    maxRadius: number,
+    color: string,
+    lineWidth = 4
+  ): void {
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 8,
+      maxRadius,
+      color,
+      lineWidth,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+  }
+
+  private spawnParticles(
+    x: number,
+    y: number,
+    count: number,
+    color: string,
+    speedMin: number,
+    speedMax: number,
+    shape: Particle['shape'] = 'circle',
+    glow = true
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      const maxLife = 0.25 + Math.random() * 0.35;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        radius: shape === 'spark' ? 2.4 + Math.random() * 2 : 2.5 + Math.random() * 3.5,
+        color,
+        alpha: 1,
+        life: maxLife,
+        maxLife,
+        drag: 0.92,
+        glow,
+        shape,
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 10,
+      });
+    }
+  }
+
+  private spawnLightning(x1: number, y1: number, x2: number, y2: number, color: string): void {
+    const segs = 6;
+    const points: Vec2[] = [{ x: x1, y: y1 }];
+    for (let i = 1; i < segs; i++) {
+      const t = i / segs;
+      const jitter = 18;
+      points.push({
+        x: x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitter,
+        y: y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitter,
+      });
+    }
+    points.push({ x: x2, y: y2 });
+    this.lightningArcs.push({
+      x1,
+      y1,
+      x2,
+      y2,
+      color,
+      life: 0.24,
+      maxLife: 0.24,
+      points,
+    });
+  }
+
+  // =========================================================
+  // INPUT HANDLING (TOUCH + MOUSE PORTRAIT SLINGSHOT)
+  // =========================================================
+
+  private clientToCanvas(clientX: number, clientY: number): Vec2 {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / rect.width) * CANVAS_WIDTH,
+      y: ((clientY - rect.top) / rect.height) * CANVAS_HEIGHT,
+    };
+  }
+
+  private bindInput(): void {
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.run.screen !== 'playing' || this.run.phase !== 'aim') return;
+      sfx.unlock();
+      const pt = this.clientToCanvas(e.clientX, e.clientY);
+      // Ignore presses outside the playable arena region
+      if (pt.y < ARENA_BOUNDS.top - 12 || pt.y > ARENA_BOUNDS.bottom + 18) return;
+
+      this.pointerDown = true;
+      this.pointerId = e.pointerId;
+      this.canvas.setPointerCapture(e.pointerId);
+      this.dragStartX = pt.x;
+      this.dragStartY = pt.y;
+      this.dragCurrX = pt.x;
+      this.dragCurrY = pt.y;
+      this.aimActive = false;
+      this.aimPullRatio = 0;
+      this.aimTrajectory = null;
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.pointerDown || e.pointerId !== this.pointerId) return;
+      if (this.run.screen !== 'playing' || this.run.phase !== 'aim') return;
+
+      const pt = this.clientToCanvas(e.clientX, e.clientY);
+      this.dragCurrX = pt.x;
+      this.dragCurrY = pt.y;
+
+      // Slingshot vector: pulling back fires in opposite direction
+      const pullDx = this.dragStartX - this.dragCurrX;
+      const pullDy = this.dragStartY - this.dragCurrY;
+      const pullDist = Math.hypot(pullDx, pullDy);
+
+      if (pullDist > 16) {
+        this.aimActive = true;
+        this.run.inspectedEnemyId = null;
+        const maxPull = 145;
+        this.aimPullRatio = clamp((pullDist - 12) / (maxPull - 12), 0.14, 1);
+        const dir = norm({ x: pullDx, y: pullDy });
+        this.aimDirX = dir.x;
+        this.aimDirY = dir.y;
+
+        const hero = this.getHero(this.run.selectedHero);
+        if (hero) {
+          hero.angle = Math.atan2(dir.y, dir.x);
+          this.aimTrajectory = predictTrajectory(
+            hero.x,
+            hero.y,
+            dir.x,
+            dir.y,
+            hero.radius,
+            hero.id,
+            [...this.heroes, ...this.enemies],
+            this.obstacles,
+            ARENA_BOUNDS
+          );
+          sfx.updateAimCharge(hero.heroId, this.aimPullRatio);
+        }
+      } else {
+        this.aimActive = false;
+        this.aimTrajectory = null;
+        sfx.stopAimCharge();
+      }
+    });
+
+    const releasePointer = (e: PointerEvent) => {
+      if (!this.pointerDown || e.pointerId !== this.pointerId) return;
+      this.pointerDown = false;
+      this.pointerId = null;
+      sfx.stopAimCharge();
+
+      if (this.aimActive && this.aimPullRatio >= 0.14) {
+        this.launchSelectedHero(this.aimDirX, this.aimDirY, this.aimPullRatio);
+      } else {
+        // It was a tap! Check if user tapped the other hero (quick switch) or an enemy (inspect tooltip)
+        this.handleArenaTap(this.dragStartX, this.dragStartY);
+      }
+
+      this.aimActive = false;
+      this.aimTrajectory = null;
+    };
+
+    this.canvas.addEventListener('pointerup', releasePointer);
+    this.canvas.addEventListener('pointercancel', () => {
+      this.pointerDown = false;
+      this.pointerId = null;
+      this.aimActive = false;
+      this.aimTrajectory = null;
+      sfx.stopAimCharge();
+    });
+  }
+
+  private handleArenaTap(x: number, y: number): void {
+    // 1. Check heroes first
+    for (const h of this.heroes) {
+      if (dist(x, y, h.x, h.y) <= h.radius + 16) {
+        this.selectHero(h.heroId);
+        return;
+      }
+    }
+    // 2. Check enemies for Inspect Tooltip
+    for (const e of this.enemies) {
+      if (e.active && dist(x, y, e.x, e.y) <= e.radius + 14) {
+        sfx.playUiClick();
+        this.run.inspectedEnemyId = this.run.inspectedEnemyId === e.id ? null : e.id;
+        this.emitUI();
+        return;
+      }
+    }
+    // 3. Tapped empty floor -> close inspect tooltip
+    this.clearInspectedEnemy();
+  }
+
+  // =========================================================
+  // LAUNCH & CHAOS PHASE
+  // =========================================================
+
+  private launchSelectedHero(dirX: number, dirY: number, pullRatio: number): void {
+    const hero = this.getHero(this.run.selectedHero);
+    if (!hero) return;
+
+    const isTagTeam =
+      this.run.lastLaunchedHero !== null && this.run.lastLaunchedHero !== hero.heroId;
+    const tagRank = this.skillRank('tag_team_frenzy');
+    const doubleShift = this.skillRank('double_shift');
+    const flywheel = this.skillRank('relic_infinite_flywheel');
+    const pigmentBombard = this.skillRank('pigment_bombard');
+
+    // Reset per-turn counters
+    this.run.phase = 'launch';
+    this.run.comboCount = 0;
+    this.run.turnDamageDealt = 0;
+    this.run.resonanceTriggeredThisTurn = false;
+    this.firstHitEnemyIdThisTurn = null;
+    this.aisHitsThisTurn = 0;
+    this.totalBouncesThisTurn = 0;
+    this.tagTeamActiveThisTurn = isTagTeam;
+    this.resonanceCooldown = 0;
+    this.launchElapsed = 0;
+    this.run.inspectedEnemyId = null;
+
+    for (const h of this.heroes) {
+      h.bounces = 0;
+      h.wasLaunchedThisTurn = h.heroId === hero.heroId;
+      h.lastTrailX = h.x;
+      h.lastTrailY = h.y;
+      h.friction =
+        (h.heroId === 'harv' ? 0.025 : 0.017) * (flywheel > 0 ? 0.6 : 1);
+      h.maxBounces =
+        (h.heroId === 'harv'
+          ? 7 + (ENGINE_MOD_CATALOG[this.meta.selectedEngineMod]?.bounceBonus ?? 0)
+          : 11 + pigmentBombard * 2) +
+        flywheel * 4;
+    }
+
+    let speedMult = 1 + doubleShift * 0.22;
+    if (isTagTeam) {
+      speedMult *= 1.15 + tagRank * 0.2;
+      if (tagRank > 0) {
+        this.run.partyShield += 8 * tagRank;
+      }
+      this.spawnFloat(hero.x, hero.y - 36, 'TAG-TEAM BOOST!', '#fde047', 1.1, true);
+    }
+
+    const launchSpeed = hero.baseSpeed * (0.45 + 0.55 * pullRatio) * speedMult;
+    hero.vx = dirX * launchSpeed;
+    hero.vy = dirY * launchSpeed;
+    hero.angle = Math.atan2(dirY, dirX);
+
+    this.run.lastLaunchedHero = hero.heroId;
+    this.run.tagTeamReady = false;
+
+    sfx.playLaunch(hero.heroId, isTagTeam);
+    this.spawnParticles(
+      hero.x - dirX * hero.radius,
+      hero.y - dirY * hero.radius,
+      14,
+      hero.heroId === 'harv' ? '#f97316' : PIGMENT_CATALOG[hero.activePigment].color,
+      90,
+      280,
+      'spark'
+    );
+    this.emitUI();
+  }
+
+  // =========================================================
+  // MAIN SIMULATION TICK
+  // =========================================================
+
+  private update(dt: number): void {
+    this.time += dt;
+
+    if (this.run.bannerTimer > 0) {
+      this.run.bannerTimer = Math.max(0, this.run.bannerTimer - dt);
+      if (this.run.bannerTimer === 0) {
+        this.run.bannerText = null;
+        this.run.bannerSubtext = null;
+        this.emitUI();
+      }
+    }
+
+    // Screen shake decay
+    if (this.shakeMag > 0.1) {
+      this.shakeX = (Math.random() - 0.5) * 2 * this.shakeMag;
+      this.shakeY = (Math.random() - 0.5) * 2 * this.shakeMag;
+      this.shakeMag *= Math.pow(0.06, dt);
+    } else {
+      this.shakeMag = 0;
+      this.shakeX = 0;
+      this.shakeY = 0;
+    }
+
+    // Visual effects always tick smoothly even during micro hit-stop
+    this.updateVisualFX(dt);
+
+    if (this.run.screen !== 'playing') {
+      // Gentle idle animation on title screen
+      updatePendulums(this.obstacles, dt);
+      return;
+    }
+
+    // Micro hit-stop (30-50ms freeze-frame on heavy crits / Resonance combos!)
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      return;
+    }
+
+    if (this.run.phase === 'aim') {
+      updatePendulums(this.obstacles, dt);
+      this.decayEntityVisuals(dt);
+    } else if (this.run.phase === 'launch') {
+      this.updateLaunchPhase(dt);
+    } else if (this.run.phase === 'enemy_turn') {
+      updatePendulums(this.obstacles, dt);
+      this.decayEntityVisuals(dt);
+      this.updateEnemyTurn(dt);
+    } else if (this.run.phase === 'stage_clear') {
+      this.stageClearDelay -= dt;
+      if (this.stageClearDelay <= 0) {
+        this.openPostBattleRewards();
+      }
+    }
+  }
+
+  private decayEntityVisuals(dt: number): void {
+    for (const h of this.heroes) {
+      if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - dt * 5);
+      if (h.resonanceGlow > 0) h.resonanceGlow = Math.max(0, h.resonanceGlow - dt * 1.4);
+    }
+    for (const e of this.enemies) {
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
+      if (e.squash > 0) e.squash = Math.max(0, e.squash - dt * 6);
+      if (e.wallSlamCooldown > 0) e.wallSlamCooldown = Math.max(0, e.wallSlamCooldown - dt);
+      if (e.exhaustCooldown > 0) e.exhaustCooldown = Math.max(0, e.exhaustCooldown - dt);
+    }
+  }
+
+  private updateLaunchPhase(dt: number): void {
+    this.launchElapsed += dt;
+    if (this.resonanceCooldown > 0) {
+      this.resonanceCooldown = Math.max(0, this.resonanceCooldown - dt);
+    }
+    this.decayEntityVisuals(dt);
+
+    // Update afterimage lifetime & gentle homing toward nearest enemy
+    for (const img of this.afterimages) {
+      if (!img.active) continue;
+      img.life -= dt;
+      if (img.life <= 0) {
+        img.active = false;
+        continue;
+      }
+      const nearest = this.findNearestEnemy(img.x, img.y);
+      if (nearest) {
+        const toE = norm({ x: nearest.x - img.x, y: nearest.y - img.y });
+        img.vx += toE.x * 1650 * dt;
+        img.vy += toE.y * 1650 * dt;
+      }
+    }
+    this.afterimages = this.afterimages.filter((a) => a.active);
+
+    // Run rock-solid sub-stepped physics
+    const allBodies: PhysicsBody[] = [
+      ...this.heroes,
+      ...this.enemies,
+      ...this.afterimages,
+    ];
+
+    const pinballRank = this.skillRank('pinball_monarch');
+
+    stepPhysics(allBodies, this.obstacles, ARENA_BOUNDS, dt, {
+      onWallHit: (ev) => this.handleWallHit(ev),
+      onObstacleHit: (ev) => this.handleObstacleHit(ev),
+      onBodyHit: (ev) => this.handleBodyHit(ev),
+      onTeleport: (ev) => this.handleTeleport(ev),
+      onLaserHit: (ev) => this.handleLaserHit(ev),
+      wallBounceSpeedMult: (body) => {
+        if (body.kind === 'hero' && pinballRank > 0) {
+          return 1 + pinballRank * 0.1;
+        }
+        return 1;
+      },
+    });
+
+    // Update hero facing, skid marks, Harv's Scorched Exhaust, and Ais paint trails
+    for (const h of this.heroes) {
+      const spd = Math.hypot(h.vx, h.vy);
+      if (spd > 35) {
+        h.angle = Math.atan2(h.vy, h.vx);
+      }
+
+      // Enforce max-bounce failsafe smoothly (rapidly brake once over max bounces)
+      if (h.bounces > h.maxBounces) {
+        h.vx *= Math.pow(0.08, dt);
+        h.vy *= Math.pow(0.08, dt);
+      }
+
+      const moved = dist(h.x, h.y, h.lastTrailX, h.lastTrailY);
+      if (moved > 14 && spd > 90) {
+        if (h.heroId === 'harv') {
+          // Stamp tire skid marks onto decal layer!
+          const coatCol = h.coatedPigment
+            ? PIGMENT_CATALOG[h.coatedPigment].color
+            : 'rgba(18, 14, 22, 0.55)';
+          this.renderer.stampDecal({
+            kind: 'skid',
+            x: h.lastTrailX,
+            y: h.lastTrailY,
+            x2: h.x,
+            y2: h.y,
+            radius: h.coatedPigment ? 3.2 : 2.6,
+            color: coatCol,
+            alpha: h.coatedPigment ? 0.5 : 0.45,
+            seed: Math.random() * 9999,
+          });
+
+          // Spawn Harv's Scorched Exhaust Trail!
+          const mod = ENGINE_MOD_CATALOG[this.meta.selectedEngineMod] ?? ENGINE_MOD_CATALOG.siege_v2;
+          const furnace = this.skillRank('exhaust_furnace');
+          const exhaustDmg = Math.round(
+            9 * mod.exhaustMult * (1 + furnace * 0.7) * (1 + getUpgradeLevel(this.meta, 'piston_tuning') * 0.1)
+          );
+          const exhaustRadius = 21 * (mod.exhaustMult > 1.2 ? 1.35 : 1) * (1 + furnace * 0.16);
+          this.exhaustNodes.push({
+            x: h.x - Math.cos(h.angle) * 18,
+            y: h.y - Math.sin(h.angle) * 18,
+            radius: exhaustRadius,
+            damage: exhaustDmg,
+            life: 2.3 + furnace * 0.45,
+            maxLife: 2.3 + furnace * 0.45,
+            pigment: h.coatedPigment,
+            ignited: false,
+          });
+        } else if (h.heroId === 'ais' && moved > 24) {
+          // Subtle luminous paint droplets along Ais's fast dashes
+          this.renderer.stampDecal({
+            kind: 'splatter',
+            x: h.x,
+            y: h.y,
+            radius: 7,
+            color: PIGMENT_CATALOG[h.activePigment].color,
+            alpha: 0.25,
+            seed: Math.floor(Math.random() * 100000),
+          });
+        }
+
+        h.lastTrailX = h.x;
+        h.lastTrailY = h.y;
+      }
+    }
+
+    // Check enemies crossing Harv's Scorched Exhaust Trail
+    for (const enemy of this.enemies) {
+      if (!enemy.active || enemy.exhaustCooldown > 0) continue;
+      for (const node of this.exhaustNodes) {
+        if (dist(enemy.x, enemy.y, node.x, node.y) < enemy.radius + node.radius * 0.85) {
+          enemy.exhaustCooldown = 0.26;
+          this.dealDamageToEnemy(enemy, node.damage, '#fb923c', false, 'SCORCH');
+
+          // Catalytic Ignition synergy (or baseline ignite if Harv's exhaust hits a pigmented foe!)
+          if (enemy.pigment) {
+            const catRank = this.skillRank('catalytic_ignition');
+            if (catRank > 0 || node.pigment) {
+              node.ignited = true;
+              const mult = 1.5 + catRank * 0.6;
+              this.triggerPigmentReaction(enemy, null, mult, 'IGNITED!');
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // Check if all enemies were cleared mid-chaos!
+    if (this.enemies.every((e) => !e.active)) {
+      this.enterStageClear();
+      return;
+    }
+
+    // Check if all bodies have settled (or 5.8s max-time failsafe)
+    const anyMoving =
+      this.afterimages.length > 0 ||
+      this.heroes.some((h) => Math.hypot(h.vx, h.vy) > 25) ||
+      this.enemies.some((e) => e.active && Math.hypot(e.vx, e.vy) > 28);
+
+    if (!anyMoving || this.launchElapsed > 5.8) {
+      for (const h of this.heroes) {
+        h.vx = 0;
+        h.vy = 0;
+      }
+      for (const e of this.enemies) {
+        e.vx = 0;
+        e.vy = 0;
+      }
+      this.afterimages = [];
+      this.startEnemyTurn();
+    }
+  }
+
+  // =========================================================
+  // COLLISION & SYNERGY HANDLERS
+  // =========================================================
+
+  private handleWallHit(ev: WallHitEvent): void {
+    const { body, side, x, y, impactSpeed } = ev;
+
+    if (body.kind === 'hero') {
+      const hero = body as HeroEntity;
+      this.totalBouncesThisTurn++;
+      sfx.playBounce(this.totalBouncesThisTurn, false);
+      this.spawnParticles(x, y, 7, hero.heroId === 'harv' ? '#fbbf24' : PIGMENT_CATALOG[hero.activePigment].color, 70, 220, 'spark');
+
+      // Check Painted Wall Ricochet bonus
+      const hitWallPaint = this.paintedWalls.find(
+        (w) =>
+          w.side === side &&
+          Math.abs(w.pos - (side === 'left' || side === 'right' ? y : x)) < w.length * 0.55
+      );
+      if (hitWallPaint && this.skillRank('painted_ricochet') > 0) {
+        const boost = 1 + 0.3 * this.skillRank('painted_ricochet');
+        hero.vx *= boost;
+        hero.vy *= boost;
+        if (hero.heroId === 'harv') {
+          hero.coatedPigment = hitWallPaint.pigment;
+          hero.coatedTurns = 2;
+        }
+        this.spawnFloat(x, y, 'MURAL BOOST!', PIGMENT_CATALOG[hitWallPaint.pigment].glow, 0.95);
+      }
+
+      // Ais (or pigment-coated Harv) paints the wall!
+      const paintType = hero.heroId === 'ais' ? hero.activePigment : hero.coatedPigment;
+      if (paintType) {
+        this.paintedWalls.push({
+          side,
+          pos: side === 'left' || side === 'right' ? y : x,
+          length: 95,
+          pigment: paintType,
+          life: 6.5,
+        });
+        this.renderer.stampDecal({
+          kind: 'splatter',
+          x: clamp(x, ARENA_BOUNDS.left + 8, ARENA_BOUNDS.right - 8),
+          y: clamp(y, ARENA_BOUNDS.top + 8, ARENA_BOUNDS.bottom - 8),
+          radius: 16,
+          color: PIGMENT_CATALOG[paintType].color,
+          alpha: 0.42,
+          seed: Math.floor(Math.random() * 99999),
+        });
+      }
+
+      // Prismatic Echo skill: spawn 2 chromatic afterimages per stack on wall bounce!
+      const echoRank = this.skillRank('prismatic_echo');
+      if (echoRank > 0 && this.afterimages.length < 14) {
+        const count = echoRank * 2;
+        const pig = hero.heroId === 'ais' ? hero.activePigment : hero.coatedPigment ?? this.getHero('ais')?.activePigment ?? 'crimson';
+        for (let i = 0; i < count; i++) {
+          const ang = Math.atan2(hero.vy, hero.vx) + (i - (count - 1) * 0.5) * 0.45;
+          this.afterimages.push({
+            id: nextEntityId('echo'),
+            kind: 'afterimage',
+            x: hero.x,
+            y: hero.y,
+            vx: Math.cos(ang) * 760,
+            vy: Math.sin(ang) * 760,
+            radius: 10,
+            mass: 0.4,
+            restitution: 0.95,
+            friction: 0.006,
+            active: true,
+            bounces: 0,
+            maxBounces: 4,
+            teleportCooldown: 0,
+            laserCooldown: 0,
+            pigment: pig,
+            damage: Math.round(14 * this.getPigmentDamageMult()),
+            life: 1.15,
+            maxLife: 1.15,
+            hitIds: new Set<string>(),
+          });
+        }
+      }
+
+      // Perpetual Flywheel Relic: every 4th bounce fires a Homing Chromatic Bolt!
+      if (this.skillRank('relic_infinite_flywheel') > 0 && this.totalBouncesThisTurn % 4 === 0) {
+        const target = this.findNearestEnemy(hero.x, hero.y);
+        if (target) {
+          const d = norm({ x: target.x - hero.x, y: target.y - hero.y });
+          this.afterimages.push({
+            id: nextEntityId('bolt'),
+            kind: 'afterimage',
+            x: hero.x,
+            y: hero.y,
+            vx: d.x * 1100,
+            vy: d.y * 1100,
+            radius: 12,
+            mass: 0.5,
+            restitution: 0.9,
+            friction: 0.002,
+            active: true,
+            bounces: 0,
+            maxBounces: 2,
+            teleportCooldown: 0,
+            laserCooldown: 0,
+            pigment: this.getHero('ais')?.activePigment ?? 'cobalt',
+            damage: Math.round(28 * this.getPigmentDamageMult()),
+            life: 1.2,
+            maxLife: 1.2,
+            hitIds: new Set<string>(),
+          });
+        }
+      }
+    } else if (body.kind === 'enemy') {
+      const enemy = body as EnemyEntity;
+      if (impactSpeed > 150 && enemy.wallSlamCooldown <= 0) {
+        enemy.wallSlamCooldown = 0.25;
+        const slamDmg = Math.round(Math.min(45, impactSpeed * 0.032));
+        this.dealDamageToEnemy(enemy, slamDmg, '#e2e8f0', false, 'WALL SLAM');
+        this.addShake(4);
+
+        // Check if enemy slammed into a Painted Wall!
+        const hitWallPaint = this.paintedWalls.find(
+          (w) =>
+            w.side === side &&
+            Math.abs(w.pos - (side === 'left' || side === 'right' ? y : x)) < w.length * 0.6
+        );
+        if (hitWallPaint) {
+          this.applyPigmentToEnemy(enemy, hitWallPaint.pigment, 1);
+          this.triggerPigmentReaction(enemy, null, 1.2, 'WALL PAINT!');
+        }
+
+        // Siege Wall-Breaker Legendary Skill: Enemies knocked into walls explode for % max HP!
+        const wallBreaker = this.skillRank('wall_slam_detonation');
+        if (wallBreaker > 0 && enemy.active) {
+          const pct = 0.38 + (wallBreaker - 1) * 0.2;
+          const cap = enemy.isBoss ? Math.round(enemy.maxHp * 0.22 * wallBreaker) : Math.round(enemy.maxHp * pct);
+          sfx.playExplosion();
+          this.addHitStop(0.042);
+          this.addShake(11);
+          this.spawnShockwave(enemy.x, enemy.y, 130, '#f97316', 5);
+          this.spawnParticles(enemy.x, enemy.y, 22, '#fb923c', 120, 380, 'shard');
+          this.dealDamageToEnemy(enemy, cap, '#fb923c', true, 'WALL DETONATION!');
+          for (const other of this.enemies) {
+            if (other.active && other.id !== enemy.id && dist(enemy.x, enemy.y, other.x, other.y) <= 130) {
+              this.dealDamageToEnemy(other, Math.round(cap * 0.65), '#fdba74', false, 'BLAST');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private handleObstacleHit(ev: ObstacleHitEvent): void {
+    const { body, obstacle, x, y } = ev;
+    if (obstacle.kind === 'prism_pillar') {
+      sfx.playBounce(this.totalBouncesThisTurn + 3, true);
+      this.spawnShockwave(obstacle.x, obstacle.y, (obstacle.radius ?? 24) * 2.5, '#7dd3fc', 3);
+      this.spawnParticles(x, y, 12, '#e879f9', 100, 300, 'shard');
+      if (body.kind === 'hero') {
+        this.totalBouncesThisTurn++;
+        this.spawnFloat(obstacle.x, obstacle.y - 24, 'PRISM SURGE!', '#7dd3fc', 0.9);
+      }
+    } else if (obstacle.kind === 'bumper_rect') {
+      sfx.playBounce(this.totalBouncesThisTurn, false);
+      this.spawnParticles(x, y, 6, '#fbbf24', 60, 180, 'spark');
+    } else if (obstacle.kind === 'pendulum') {
+      sfx.playHit(true, false, 2);
+      this.addShake(6);
+      this.spawnParticles(x, y, 10, '#f97316', 90, 260, 'spark');
+      if (body.kind === 'enemy') {
+        this.dealDamageToEnemy(body as EnemyEntity, 22, '#f97316', false, 'PENDULUM');
+      } else if (body.kind === 'hero') {
+        this.damageParty(6, 'Spiked Pendulum');
+      }
+    }
+  }
+
+  private handleTeleport(ev: TeleportEvent): void {
+    sfx.playTeleport();
+    this.spawnShockwave(ev.from.x, ev.from.y, 52, ev.from.color ?? '#38bdf8', 3);
+    this.spawnShockwave(ev.to.x, ev.to.y, 56, ev.to.color ?? '#38bdf8', 3.5);
+    this.spawnParticles(ev.to.x, ev.to.y, 14, ev.to.color ?? '#38bdf8', 80, 240, 'spark');
+  }
+
+  private handleLaserHit(ev: LaserHitEvent): void {
+    sfx.playLightning();
+    this.spawnParticles(ev.body.x, ev.body.y, 10, '#ef4444', 90, 240, 'spark');
+    if (ev.body.kind === 'enemy') {
+      this.dealDamageToEnemy(ev.body as EnemyEntity, (ev.obstacle.damage ?? 9) * 2, '#f87171', false, 'LASER MOAT');
+    } else if (ev.body.kind === 'hero') {
+      this.damageParty(ev.obstacle.damage ?? 9, 'Laser-Moat');
+    }
+  }
+
+  private handleBodyHit(ev: BodyHitEvent): void {
+    const { a, b, x, y, nx, ny, impactSpeed } = ev;
+
+    // 1. HERO <-> HERO: RESONANCE COMBO! (Core Hook)
+    if (a.kind === 'hero' && b.kind === 'hero') {
+      const ha = a as HeroEntity;
+      const hb = b as HeroEntity;
+      const speedA = Math.hypot(ha.vx, ha.vy);
+      const speedB = Math.hypot(hb.vx, hb.vy);
+      const striker = speedA >= speedB ? ha : hb;
+      const partner = striker === ha ? hb : ha;
+      this.triggerResonanceCombo(striker, partner, x, y, nx, ny);
+      return;
+    }
+
+    // 2. AFTERIMAGE <-> ENEMY
+    if (a.kind === 'afterimage' || b.kind === 'afterimage') {
+      const img = (a.kind === 'afterimage' ? a : b) as AfterimageEntity;
+      const enemy = (a.kind === 'enemy' ? a : b) as EnemyEntity;
+      if (img.hitIds.has(enemy.id)) return;
+      img.hitIds.add(enemy.id);
+      this.applyPigmentToEnemy(enemy, img.pigment, 1);
+      this.dealDamageToEnemy(enemy, img.damage, PIGMENT_CATALOG[img.pigment].glow, false, 'ECHO');
+      sfx.playPigmentSplash(img.pigment);
+      img.active = false;
+      return;
+    }
+
+    // 3. HERO <-> ENEMY
+    if (
+      (a.kind === 'hero' && b.kind === 'enemy') ||
+      (b.kind === 'hero' && a.kind === 'enemy')
+    ) {
+      const hero = (a.kind === 'hero' ? a : b) as HeroEntity;
+      const enemy = (a.kind === 'enemy' ? a : b) as EnemyEntity;
+      this.handleHeroHitEnemy(hero, enemy, x, y, nx, ny, impactSpeed);
+      return;
+    }
+
+    // 4. ENEMY <-> ENEMY (Bowling Domino Slam!)
+    if (a.kind === 'enemy' && b.kind === 'enemy' && impactSpeed > 130) {
+      const ea = a as EnemyEntity;
+      const eb = b as EnemyEntity;
+      const dominoRank = this.skillRank('domino_juggernaut');
+      const baseBowling = Math.round(impactSpeed * 0.025 * (dominoRank > 0 ? 1.4 + (dominoRank - 1) * 0.6 : 0.75));
+      if (baseBowling >= 4) {
+        sfx.playHit(false, false, this.run.comboCount);
+        this.dealDamageToEnemy(ea, baseBowling, '#e2e8f0', false, dominoRank > 0 ? 'DOMINO!' : 'CRASH');
+        this.dealDamageToEnemy(eb, baseBowling, '#e2e8f0', false, dominoRank > 0 ? 'DOMINO!' : 'CRASH');
+        this.spawnParticles(x, y, 8, '#cbd5e1', 70, 200, 'spark');
+      }
+    }
+  }
+
+  private triggerResonanceCombo(
+    striker: HeroEntity,
+    partner: HeroEntity,
+    x: number,
+    y: number,
+    nx: number,
+    ny: number
+  ): void {
+    if (this.resonanceCooldown > 0) return;
+    this.resonanceCooldown = 0.28;
+
+    const perpRank = this.skillRank('perpetual_resonance');
+    const sparkplug = this.skillRank('relic_philosopher_sparkplug');
+    const aegis = this.skillRank('wax_seal_aegis');
+    const nova = this.skillRank('chromatic_nova');
+
+    this.run.resonanceTriggeredThisTurn = true;
+    this.run.comboCount += 2;
+    striker.resonanceGlow = 1;
+    partner.resonanceGlow = 1;
+
+    const harvHitAis = striker.heroId === 'harv';
+    sfx.playResonance(harvHitAis);
+    this.addHitStop(0.048);
+    this.addShake(11);
+
+    // Perpetual Resonance grants free extra bounces & speed surge
+    if (perpRank > 0) {
+      striker.maxBounces += 2 * perpRank;
+      partner.maxBounces += 2 * perpRank;
+    }
+    if (aegis > 0) {
+      this.run.partyShield += 8;
+    }
+
+    const ais = this.getHero('ais');
+    const pigment = ais?.activePigment ?? 'crimson';
+    const pigInfo = PIGMENT_CATALOG[pigment];
+
+    if (harvHitAis) {
+      // Harv hits Ais -> Launches Ais like a billiard ball at 1.4x speed + Chromatic Shockwave!
+      const pDir = norm({
+        x: partner.vx !== 0 || partner.vy !== 0 ? partner.vx : nx,
+        y: partner.vx !== 0 || partner.vy !== 0 ? partner.vy : ny,
+      });
+      const billiardSpeed = Math.max(
+        1380,
+        Math.hypot(partner.vx, partner.vy) * (1.4 + perpRank * 0.3)
+      );
+      partner.vx = pDir.x * billiardSpeed;
+      partner.vy = pDir.y * billiardSpeed;
+
+      const waveRadius = 175 + perpRank * 25;
+      const waveDmg = Math.round(
+        26 * this.getPigmentDamageMult() * (1 + perpRank * 0.45) * (sparkplug > 0 ? 1.5 : 1)
+      );
+      this.spawnShockwave(partner.x, partner.y, waveRadius, pigInfo.color, 6);
+      this.spawnShockwave(partner.x, partner.y, waveRadius * 0.72, '#fde047', 3);
+      this.spawnParticles(partner.x, partner.y, 26, pigInfo.color, 110, 360, 'shard');
+      this.spawnFloat(x, y - 24, 'RESONANCE SHOCKWAVE!', '#fde047', 1.25, true, 'AIS 1.4× BILLIARD');
+
+      for (const e of this.enemies) {
+        if (e.active && dist(partner.x, partner.y, e.x, e.y) <= waveRadius + e.radius) {
+          this.applyPigmentToEnemy(e, pigment, 1);
+          this.dealDamageToEnemy(e, waveDmg, pigInfo.glow, true, 'SHOCKWAVE');
+          if (sparkplug > 0) {
+            this.triggerPigmentReaction(e, striker, 1.3, 'SPARKPLUG!');
+          }
+        }
+      }
+    } else {
+      // Ais hits Harv -> Coats Harv's tires in Ais's active pigment + boosts Harv's momentum!
+      partner.coatedPigment = pigment;
+      partner.coatedTurns = 2;
+      const pDir = norm({
+        x: partner.vx !== 0 || partner.vy !== 0 ? partner.vx : -nx,
+        y: partner.vx !== 0 || partner.vy !== 0 ? partner.vy : -ny,
+      });
+      const boostSpeed = Math.max(
+        1180,
+        Math.hypot(partner.vx, partner.vy) * (1.35 + perpRank * 0.28)
+      );
+      partner.vx = pDir.x * boostSpeed;
+      partner.vy = pDir.y * boostSpeed;
+
+      this.spawnShockwave(partner.x, partner.y, 125, pigInfo.color, 5);
+      this.spawnParticles(partner.x, partner.y, 22, pigInfo.color, 90, 300, 'spark');
+      this.spawnFloat(x, y - 24, 'CHROMATIC TIRES!', pigInfo.glow, 1.2, true, 'HARV COATED + BOOST');
+    }
+
+    if (sparkplug > 0) {
+      striker.vx *= 1.35;
+      striker.vy *= 1.35;
+      partner.vx *= 1.2;
+      partner.vy *= 1.2;
+    }
+
+    if (nova > 0) {
+      this.triggerChromaticNova(x, y, nova);
+    }
+
+    this.emitUI();
+  }
+
+  private handleHeroHitEnemy(
+    hero: HeroEntity,
+    enemy: EnemyEntity,
+    x: number,
+    y: number,
+    nx: number,
+    ny: number,
+    impactSpeed: number
+  ): void {
+    this.run.comboCount++;
+    const speed = Math.max(impactSpeed, Math.hypot(hero.vx, hero.vy));
+
+    // Apply extra knockback for Harv (heavy Iron-Steed feel!)
+    const mod = ENGINE_MOD_CATALOG[this.meta.selectedEngineMod] ?? ENGINE_MOD_CATALOG.siege_v2;
+    const doubleShift = this.skillRank('double_shift');
+    if (hero.heroId === 'harv') {
+      const kbBoost = 1.28 * mod.knockbackMult * (1 + doubleShift * 0.3);
+      const dir = norm({ x: enemy.x - hero.x, y: enemy.y - hero.y });
+      enemy.vx += dir.x * Math.min(480, speed * 0.32 * kbBoost);
+      enemy.vy += dir.y * Math.min(480, speed * 0.32 * kbBoost);
+    }
+
+    // Zero-Day Rune-Slate Legendary Relic: first enemy hit each turn loses all Armor & takes 2x dmg!
+    if (this.firstHitEnemyIdThisTurn === null) {
+      this.firstHitEnemyIdThisTurn = enemy.id;
+      if (this.skillRank('relic_runeslate_exploit') > 0) {
+        enemy.armor = 0;
+        this.spawnFloat(enemy.x, enemy.y - 42, 'FIREWALL BREACHED!', '#38bdf8', 1.15, true);
+      }
+    }
+
+    // Calculate multiplicative damage!
+    let dmg = hero.baseDamage;
+
+    // Velocity scaling (Harv scales hardest with velocity!)
+    const nitroRank = this.skillRank('nitro_overdrive');
+    const velRatio = clamp(speed / 780, 0.55, 2.8);
+    if (hero.heroId === 'harv') {
+      dmg *= 0.8 + velRatio * (0.65 * Math.pow(1.45, nitroRank));
+    } else {
+      dmg *= 0.85 + velRatio * 0.35;
+    }
+
+    // Tag-Team Bonus when alternating heroes
+    if (hero.wasLaunchedThisTurn && this.tagTeamActiveThisTurn) {
+      const tagRank = this.skillRank('tag_team_frenzy');
+      dmg *= 1.25 + tagRank * 0.35;
+    }
+
+    // Billiard Baron compounding combo multiplier
+    const billiardRank = this.skillRank('billiard_baron');
+    if (billiardRank > 0 && this.run.comboCount > 1) {
+      dmg *= Math.pow(1 + 0.22 * billiardRank, Math.min(10, this.run.comboCount - 1));
+    }
+
+    // Pinball Monarch per-bounce bonus
+    const pinballRank = this.skillRank('pinball_monarch');
+    if (pinballRank > 0 && hero.bounces > 0) {
+      dmg *= 1 + 0.18 * pinballRank * hero.bounces;
+    }
+
+    // Zero-Day vulnerability
+    if (
+      this.skillRank('relic_runeslate_exploit') > 0 &&
+      this.firstHitEnemyIdThisTurn === enemy.id
+    ) {
+      dmg *= 2.0;
+    }
+
+    // Viridian vulnerability
+    if (enemy.pigment === 'viridian') {
+      dmg *= 1.3;
+    }
+
+    // Crit check
+    const critChance = 0.08 + this.skillRank('crit_crankshaft') * 0.22 + (speed > 1350 ? 0.12 : 0);
+    const isCrit = Math.random() < critChance;
+    if (isCrit) {
+      dmg *= 1.85;
+    }
+
+    const finalDmg = Math.max(4, Math.round(dmg));
+    const heavy = hero.heroId === 'harv' && speed > 620;
+
+    sfx.playHit(heavy, isCrit, this.run.comboCount);
+    if (heavy || isCrit) {
+      this.addHitStop(isCrit ? 0.042 : 0.032);
+      this.addShake(isCrit ? 9 : 6);
+    } else {
+      this.addShake(3);
+    }
+
+    const hitColor = isCrit
+      ? '#fde047'
+      : hero.heroId === 'harv'
+      ? '#fbbf24'
+      : PIGMENT_CATALOG[hero.activePigment].glow;
+
+    this.dealDamageToEnemy(enemy, finalDmg, hitColor, isCrit);
+    this.spawnParticles(x, y, heavy ? 16 : 10, hitColor, 90, 290, 'spark');
+
+    // Elite Thorns affix reflects minor damage
+    if (enemy.affix === 'thorns') {
+      this.damageParty(4, 'Elite Thorns');
+    }
+
+    // Nitro Overdrive Sonic Boom on high-speed Harv hit
+    if (hero.heroId === 'harv' && nitroRank > 0 && speed > 960) {
+      this.spawnShockwave(x, y, 125, '#fb923c', 4);
+      for (const other of this.enemies) {
+        if (other.active && other.id !== enemy.id && dist(x, y, other.x, other.y) < 125) {
+          this.dealDamageToEnemy(other, Math.round(finalDmg * 0.5), '#fdba74', false, 'SONIC BOOM');
+        }
+      }
+    }
+
+    // Voltaic Axle skill: Harv's heavy hits arc lightning
+    const voltaicRank = this.skillRank('voltaic_axle');
+    if (hero.heroId === 'harv' && voltaicRank > 0) {
+      const targets = this.findNearestEnemies(enemy.x, enemy.y, voltaicRank, enemy.id);
+      if (targets.length > 0) sfx.playLightning();
+      for (const t of targets) {
+        this.spawnLightning(enemy.x, enemy.y, t.x, t.y, '#38bdf8');
+        this.dealDamageToEnemy(t, Math.round(finalDmg * 0.6), '#7dd3fc', false, 'VOLTAIC');
+      }
+    }
+
+    // Pigment Application & Reaction System!
+    // 1. If enemy ALREADY had a pigment, trigger its Volatile Reaction!
+    if (enemy.pigment) {
+      this.triggerPigmentReaction(enemy, hero, 1.0);
+    }
+
+    // 2. Apply pigment if hit by Ais OR Pigment-Coated Harv
+    const appliedPigment =
+      hero.heroId === 'ais' ? hero.activePigment : hero.coatedPigment;
+    if (appliedPigment && enemy.active) {
+      const stacks = hero.heroId === 'ais' && this.skillRank('pigment_bombard') > 0 ? 2 : 1;
+      this.applyPigmentToEnemy(enemy, appliedPigment, stacks);
+      sfx.playPigmentSplash(appliedPigment);
+      this.renderer.stampDecal({
+        kind: 'splatter',
+        x: enemy.x,
+        y: enemy.y,
+        radius: enemy.radius * 0.95,
+        color: PIGMENT_CATALOG[appliedPigment].color,
+        alpha: 0.45,
+        seed: Math.floor(Math.random() * 99999),
+      });
+    }
+
+    // Ais Chromatic Supernova every 3rd hit
+    if (hero.heroId === 'ais') {
+      this.aisHitsThisTurn++;
+      const novaRank = this.skillRank('chromatic_nova');
+      if (novaRank > 0 && this.aisHitsThisTurn % 3 === 0) {
+        this.triggerChromaticNova(enemy.x, enemy.y, novaRank);
+      }
+    }
+
+    // Slight bounce nudge to avoid zero-normal sticking
+    if (Math.hypot(nx, ny) < 0.01) {
+      hero.vx += (Math.random() - 0.5) * 40;
+    }
+  }
+
+  private applyPigmentToEnemy(enemy: EnemyEntity, pigment: PigmentType, stacks: number): void {
+    enemy.pigment = pigment;
+    enemy.pigmentStacks = Math.min(4, enemy.pigmentStacks + stacks);
+  }
+
+  private triggerPigmentReaction(
+    enemy: EnemyEntity,
+    hero: HeroEntity | null,
+    extraMult = 1.0,
+    overrideLabel?: string
+  ): void {
+    const pigment = enemy.pigment;
+    if (!pigment) return;
+
+    const stacks = Math.max(1, enemy.pigmentStacks);
+    enemy.pigment = null;
+    enemy.pigmentStacks = 0;
+
+    const cascadeRank = this.skillRank('chromatic_cascade');
+    const stackBonus = 1 + (stacks - 1) * 0.5;
+    const potMult = this.getPigmentDamageMult() * extraMult * stackBonus * (1 + cascadeRank * 0.3);
+    const info = PIGMENT_CATALOG[pigment];
+
+    if (pigment === 'crimson') {
+      // CRIMSON: Explosive AoE Detonation!
+      const blastDmg = Math.round(28 * potMult);
+      const radius = 115;
+      sfx.playExplosion();
+      this.addHitStop(0.036);
+      this.addShake(8);
+      this.spawnShockwave(enemy.x, enemy.y, radius, info.color, 5);
+      this.spawnParticles(enemy.x, enemy.y, 20, info.color, 110, 340, 'shard');
+      this.renderer.stampDecal({
+        kind: 'scorch',
+        x: enemy.x,
+        y: enemy.y,
+        radius: 38,
+        color: '#991b1b',
+        alpha: 0.45,
+        seed: 1,
+      });
+      this.dealDamageToEnemy(enemy, blastDmg, info.glow, true, overrideLabel ?? 'CRIMSON BLAST!');
+      for (const other of this.enemies) {
+        if (other.active && other.id !== enemy.id && dist(enemy.x, enemy.y, other.x, other.y) <= radius + other.radius) {
+          this.dealDamageToEnemy(other, Math.round(blastDmg * 0.72), info.color, false, 'BLAST');
+        }
+      }
+    } else if (pigment === 'cobalt') {
+      // COBALT: Chain Lightning Arc to nearby foes!
+      const arcDmg = Math.round(24 * potMult);
+      sfx.playLightning();
+      this.spawnShockwave(enemy.x, enemy.y, 75, info.color, 3);
+      this.dealDamageToEnemy(enemy, Math.round(arcDmg * 0.8), info.glow, false, overrideLabel ?? 'COBALT ARC!');
+      const targets = this.findNearestEnemies(enemy.x, enemy.y, 2 + cascadeRank, enemy.id);
+      for (const t of targets) {
+        this.spawnLightning(enemy.x, enemy.y, t.x, t.y, info.color);
+        this.dealDamageToEnemy(t, arcDmg, info.glow, true, 'ZAP!');
+      }
+    } else if (pigment === 'amber') {
+      // AMBER: Speed & Bounce Surge + Shield!
+      const bonusDmg = Math.round(16 * potMult);
+      this.dealDamageToEnemy(enemy, bonusDmg, info.glow, false, overrideLabel ?? 'AMBER SURGE!');
+      this.run.partyShield += 4 * stacks;
+      if (hero) {
+        hero.vx *= 1.28;
+        hero.vy *= 1.28;
+        hero.maxBounces += 1;
+      }
+      this.spawnShockwave(enemy.x, enemy.y, 82, info.color, 3.5);
+      this.spawnParticles(enemy.x, enemy.y, 16, info.glow, 100, 300, 'spark');
+    } else if (pigment === 'viridian') {
+      // VIRIDIAN: Shreds Armor + Corrosive Burst!
+      enemy.armor = 0;
+      enemy.poisonTurns = 3;
+      const acidDmg = Math.round(26 * potMult);
+      this.dealDamageToEnemy(enemy, acidDmg, info.glow, true, overrideLabel ?? 'ARMOR SHRED!');
+      this.spawnShockwave(enemy.x, enemy.y, 92, info.color, 4);
+    } else if (pigment === 'violet') {
+      // VIOLET: Gravity Vortex pulling nearby enemies inward!
+      const pullDmg = Math.round(22 * potMult);
+      this.dealDamageToEnemy(enemy, pullDmg, info.glow, true, overrideLabel ?? 'GRAVITY WELL!');
+      this.spawnShockwave(enemy.x, enemy.y, 160, info.color, 5);
+      for (const other of this.enemies) {
+        if (other.active && other.id !== enemy.id && dist(enemy.x, enemy.y, other.x, other.y) <= 210) {
+          const pull = norm({ x: enemy.x - other.x, y: enemy.y - other.y });
+          other.vx += pull.x * 520;
+          other.vy += pull.y * 520;
+        }
+      }
+    }
+
+    // Chromatic Cascade skill: spreads triggered pigment to nearby foes!
+    if (cascadeRank > 0) {
+      const spreadTargets = this.findNearestEnemies(enemy.x, enemy.y, 1 + cascadeRank, enemy.id);
+      for (const t of spreadTargets) {
+        this.applyPigmentToEnemy(t, pigment, 1);
+        this.spawnParticles(t.x, t.y, 8, info.color, 60, 160, 'circle');
+      }
+    }
+  }
+
+  private triggerChromaticNova(x: number, y: number, rank: number): void {
+    const radius = 165 + rank * 22;
+    const dmg = Math.round(32 * rank * this.getPigmentDamageMult());
+    const aisPigment = this.getHero('ais')?.activePigment ?? 'crimson';
+    sfx.playExplosion();
+    this.addHitStop(0.04);
+    this.addShake(10);
+    this.spawnShockwave(x, y, radius, '#ff3b5c', 5);
+    this.spawnShockwave(x, y, radius * 0.8, '#38bdf8', 4);
+    this.spawnShockwave(x, y, radius * 0.6, '#fbbf24', 3);
+    this.spawnFloat(x, y - 34, 'CHROMATIC SUPERNOVA!', '#fde047', 1.25, true);
+
+    for (const e of this.enemies) {
+      if (e.active && dist(x, y, e.x, e.y) <= radius + e.radius) {
+        this.applyPigmentToEnemy(e, aisPigment, 1);
+        this.dealDamageToEnemy(e, dmg, '#fde047', true, 'NOVA');
+      }
+    }
+  }
+
+  private dealDamageToEnemy(
+    enemy: EnemyEntity,
+    rawDamage: number,
+    color: string,
+    isCrit: boolean,
+    subtext?: string
+  ): void {
+    if (!enemy.active) return;
+
+    let dmg = Math.max(1, Math.round(rawDamage));
+    // Armor absorbs first
+    if (enemy.armor > 0) {
+      const absorbed = Math.min(enemy.armor, dmg);
+      enemy.armor -= absorbed;
+      dmg -= absorbed;
+      if (dmg <= 0) {
+        enemy.hitFlash = 0.7;
+        enemy.squash = 0.6;
+        this.spawnFloat(enemy.x, enemy.y - enemy.radius, `🛡-${absorbed}`, '#7dd3fc', 0.85);
+        return;
+      }
+    }
+
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    enemy.hitFlash = 1;
+    enemy.squash = 1;
+    this.run.turnDamageDealt += dmg;
+
+    this.spawnFloat(
+      enemy.x + (Math.random() - 0.5) * 18,
+      enemy.y - enemy.radius - 6,
+      `${dmg}${isCrit ? '!' : ''}`,
+      color,
+      isCrit ? 1.2 : 1.0,
+      isCrit,
+      subtext
+    );
+
+    // Check Sovereign Engine Phase 2 Overclock transition at 50% HP!
+    if (
+      enemy.archetype === 'sovereign_engine' &&
+      enemy.phase === 1 &&
+      enemy.hp > 0 &&
+      enemy.hp <= enemy.maxHp * 0.5
+    ) {
+      enemy.phase = 2;
+      enemy.armor += 25;
+      sfx.playExplosion();
+      this.addShake(14);
+      this.spawnShockwave(enemy.x, enemy.y, 240, '#f97316', 7);
+      this.showBanner('PHASE 2: OVERCLOCKED CORE!', 'The Sovereign Engine redlines its V-16 Boiler!');
+      enemy.intent = computeEnemyIntent(enemy, this.heroes, this.run.ascension);
+    }
+
+    if (enemy.hp <= 0) {
+      this.defeatEnemy(enemy);
+    }
+  }
+
+  private defeatEnemy(enemy: EnemyEntity): void {
+    enemy.active = false;
+    sfx.playEnemyDefeat();
+    this.addShake(enemy.isBoss ? 14 : 6);
+    this.spawnShockwave(enemy.x, enemy.y, enemy.radius * 2.8, enemy.isBoss ? '#fbbf24' : '#f87171', 4);
+    this.spawnParticles(enemy.x, enemy.y, enemy.isBoss ? 38 : 18, '#fbbf24', 90, 320, 'shard');
+
+    // Aether-Cog reward
+    const cogMult = 1 + getUpgradeLevel(this.meta, 'aether_magnet') * 0.15;
+    const vampRank = this.skillRank('scrap_vampirism');
+    const cogs = Math.round(enemy.cogReward * cogMult) + vampRank * 3;
+    this.run.cogsEarnedThisRun += cogs;
+    this.meta.cogs += cogs;
+    saveMetaProgress(this.meta);
+
+    this.spawnFloat(enemy.x, enemy.y + 10, `+${cogs} ⚙`, '#fcd34d', 0.9);
+
+    // Aether Siphon heal
+    if (vampRank > 0) {
+      const heal = 5 + (vampRank - 1) * 3;
+      this.healParty(heal);
+    }
+
+    // Elite Volatile affix explodes on death (hurts nearby enemies too!)
+    if (enemy.affix === 'volatile') {
+      sfx.playExplosion();
+      this.spawnShockwave(enemy.x, enemy.y, 115, '#ef4444', 4);
+      for (const other of this.enemies) {
+        if (other.active && dist(enemy.x, enemy.y, other.x, other.y) <= 115) {
+          this.dealDamageToEnemy(other, 28, '#fb923c', false, 'VOLATILE!');
+        }
+      }
+      for (const h of this.heroes) {
+        if (dist(enemy.x, enemy.y, h.x, h.y) <= 105) {
+          this.damageParty(10, 'Volatile Blast');
+        }
+      }
+    }
+
+    if (this.run.inspectedEnemyId === enemy.id) {
+      this.run.inspectedEnemyId = null;
+    }
+    this.emitUI();
+  }
+
+  private damageParty(amount: number, sourceLabel?: string): void {
+    if (amount <= 0) return;
+    let remaining = Math.round(amount);
+
+    if (this.run.partyShield > 0) {
+      const blocked = Math.min(this.run.partyShield, remaining);
+      this.run.partyShield -= blocked;
+      remaining -= blocked;
+    }
+
+    if (remaining > 0) {
+      this.run.partyHp = Math.max(0, this.run.partyHp - remaining);
+      this.addShake(9);
+      for (const h of this.heroes) h.hitFlash = 1;
+      this.spawnFloat(270, 680, `-${remaining} HP`, '#ef4444', 1.2, true, sourceLabel);
+    } else {
+      this.spawnFloat(270, 680, 'SHIELD BLOCKED!', '#38bdf8', 1.0, false, sourceLabel);
+    }
+
+    if (this.run.partyHp <= 0) {
+      this.triggerDefeat(sourceLabel ?? 'Overwhelmed in the arena');
+    }
+    this.emitUI();
+  }
+
+  private healParty(amount: number): void {
+    if (amount <= 0 || this.run.partyHp <= 0) return;
+    const before = this.run.partyHp;
+    this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + Math.round(amount));
+    const gained = this.run.partyHp - before;
+    if (gained > 0) {
+      this.spawnFloat(270, 725, `+${gained} HP`, '#4ade80', 1.0);
+    }
+  }
+
+  // =========================================================
+  // ENEMY TURN EXECUTION
+  // =========================================================
+
+  private startEnemyTurn(): void {
+    // Tick Viridian Corrosive Burn before enemies act
+    for (const e of this.enemies) {
+      if (e.active && e.poisonTurns > 0) {
+        e.poisonTurns--;
+        this.dealDamageToEnemy(e, Math.round(14 * this.getPigmentDamageMult()), '#34d399', false, 'CORRODE');
+      }
+    }
+
+    if (this.enemies.every((e) => !e.active)) {
+      this.enterStageClear();
+      return;
+    }
+
+    this.run.phase = 'enemy_turn';
+    this.enemyTurnQueue = this.enemies.filter((e) => e.active);
+    this.enemyTurnDelay = 0.28;
+    this.emitUI();
+  }
+
+  private updateEnemyTurn(dt: number): void {
+    this.enemyTurnDelay -= dt;
+    if (this.enemyTurnDelay > 0) return;
+
+    const enemy = this.enemyTurnQueue.shift();
+    if (!enemy) {
+      // All enemies finished acting -> Player's next Aim Phase!
+      this.run.phase = 'aim';
+      this.run.turnNumber++;
+      this.run.tagTeamReady =
+        this.run.lastLaunchedHero !== null &&
+        this.run.lastLaunchedHero !== this.run.selectedHero;
+      this.applyTurnStartEffects();
+      // Refresh intents for every surviving enemy
+      for (const e of this.enemies) {
+        if (e.active) {
+          e.intentIndex++;
+          e.intent = computeEnemyIntent(e, this.heroes, this.run.ascension);
+        }
+      }
+      this.emitUI();
+      return;
+    }
+
+    if (!enemy.active) {
+      this.enemyTurnDelay = 0.02;
+      return;
+    }
+
+    this.executeEnemyIntent(enemy);
+    this.enemyTurnDelay = 0.36;
+  }
+
+  private executeEnemyIntent(enemy: EnemyEntity): void {
+    const intent = enemy.intent;
+    sfx.playEnemyAttack();
+    enemy.squash = 0.8;
+
+    if (intent.type === 'melee_cleave' || intent.type === 'overclock_nova') {
+      const r = intent.radius ?? 95;
+      this.spawnShockwave(
+        enemy.x,
+        enemy.y,
+        r,
+        intent.type === 'overclock_nova' ? '#f97316' : '#ef4444',
+        5
+      );
+      let hit = false;
+      for (const h of this.heroes) {
+        if (dist(enemy.x, enemy.y, h.x, h.y) <= r + h.radius) {
+          hit = true;
+        }
+      }
+      if (hit) this.damageParty(intent.damage, enemy.name);
+      if (enemy.archetype === 'mecha_guard') enemy.armor += 10;
+    } else if (intent.type === 'charge_line') {
+      const startX = enemy.x;
+      const startY = enemy.y;
+      const endX = intent.targetX;
+      const endY = intent.targetY;
+      const halfW = (intent.width ?? enemy.radius * 2) * 0.5;
+
+      // Check segment distance to heroes
+      let hit = false;
+      for (const h of this.heroes) {
+        if (pointToSegmentDist(h.x, h.y, startX, startY, endX, endY) <= halfW + h.radius * 0.75) {
+          hit = true;
+        }
+      }
+      enemy.x = endX;
+      enemy.y = endY;
+      this.spawnParticles(endX, endY, 12, '#f87171', 70, 220, 'spark');
+      if (hit) this.damageParty(intent.damage, enemy.name);
+    } else if (intent.type === 'bomb_lob') {
+      const r = intent.radius ?? 68;
+      sfx.playExplosion();
+      this.spawnShockwave(intent.targetX, intent.targetY, r, '#f97316', 5);
+      this.spawnParticles(intent.targetX, intent.targetY, 18, '#fb923c', 80, 260, 'shard');
+      let hit = false;
+      for (const h of this.heroes) {
+        if (dist(intent.targetX, intent.targetY, h.x, h.y) <= r + h.radius * 0.7) {
+          hit = true;
+        }
+      }
+      if (hit) this.damageParty(intent.damage, enemy.name);
+    } else if (intent.type === 'laser_beam') {
+      const halfW = (intent.width ?? 28) * 0.5;
+      sfx.playLightning();
+      this.spawnLightning(enemy.x, enemy.y, intent.targetX, intent.targetY, '#ef4444');
+      let hit = false;
+      for (const h of this.heroes) {
+        if (
+          pointToSegmentDist(h.x, h.y, enemy.x, enemy.y, intent.targetX, intent.targetY) <=
+          halfW + h.radius * 0.75
+        ) {
+          hit = true;
+        }
+      }
+      if (hit) this.damageParty(intent.damage, enemy.name);
+      // Algorithmancer blinks to a new tactical perch after firing!
+      if (enemy.archetype === 'algorithmancer') {
+        enemy.x = clamp(120 + Math.random() * 300, 90, 450);
+        enemy.y = clamp(190 + Math.random() * 140, 175, 340);
+        this.spawnShockwave(enemy.x, enemy.y, 55, '#c084fc', 3);
+      }
+    } else if (intent.type === 'grid_strike' && intent.gridCells) {
+      sfx.playExplosion();
+      let hits = 0;
+      for (const cell of intent.gridCells) {
+        this.spawnShockwave(cell.x, cell.y, cell.r, '#f43f5e', 4.5);
+        this.spawnParticles(cell.x, cell.y, 12, '#fb7185', 80, 220, 'shard');
+        if (this.heroes.some((h) => dist(cell.x, cell.y, h.x, h.y) <= cell.r + h.radius * 0.7)) {
+          hits++;
+        }
+      }
+      if (hits > 0) this.damageParty(intent.damage, enemy.name);
+    } else if (intent.type === 'summon' && intent.summonKind) {
+      enemy.armor += 16;
+      if (this.enemies.filter((e) => e.active).length < 6) {
+        const summoned = createEnemy(
+          intent.summonKind,
+          intent.targetX,
+          intent.targetY,
+          this.run.ascension,
+          false,
+          this.heroes
+        );
+        this.enemies.push(summoned);
+        this.spawnShockwave(summoned.x, summoned.y, 54, '#c084fc', 3.5);
+        this.spawnFloat(summoned.x, summoned.y - 24, 'REINFORCEMENT!', '#e9d5ff', 0.95);
+      }
+    } else if (intent.type === 'shield_wall') {
+      const boss = this.enemies.find((e) => e.active && e.isBoss);
+      if (boss) {
+        boss.armor += 14;
+        this.spawnLightning(enemy.x, enemy.y, boss.x, boss.y, '#38bdf8');
+        this.spawnFloat(boss.x, boss.y - 40, '+14 ARMOR', '#7dd3fc', 0.95);
+      }
+    }
+  }
+
+  // =========================================================
+  // STAGE CLEAR, REWARDS, VICTORY & DEFEAT
+  // =========================================================
+
+  private enterStageClear(): void {
+    if (this.run.phase === 'stage_clear') return;
+    this.run.phase = 'stage_clear';
+    this.stageClearDelay = 0.95;
+    sfx.playStageClear();
+
+    // Par-Turn speed bonus Cogs!
+    const asc = getAscensionMultipliers(this.run.ascension);
+    const par = Math.max(2, this.currentStage.parTurns - asc.parPenalty);
+    let bonusCogs = 12 + this.run.stageIndex * 4;
+    if (this.run.turnNumber <= par) {
+      bonusCogs += 15;
+      this.showBanner('ARENA CLEARED!', `Under Par (${this.run.turnNumber}/${par} turns) • +${bonusCogs} ⚙`);
+    } else {
+      this.showBanner('ARENA CLEARED!', `+${bonusCogs} Aether-Cogs`);
+    }
+
+    this.run.cogsEarnedThisRun += bonusCogs;
+    this.meta.cogs += bonusCogs;
+    saveMetaProgress(this.meta);
+
+    // Post-battle healing (generous on Ascension 0, scales down on higher Ascensions)
+    const elixirBonus = getUpgradeLevel(this.meta, 'draught_flask') * 0.08;
+    const healAmount = Math.round(this.run.partyMaxHp * (asc.healRatio + elixirBonus));
+    this.healParty(healAmount);
+    this.emitUI();
+  }
+
+  private openPostBattleRewards(): void {
+    // If Final Boss defeated -> Victory!
+    if (this.run.stageIndex >= STAGE_BLUEPRINTS.length - 1) {
+      this.triggerVictory();
+      return;
+    }
+
+    this.run.draftChoices = rollDraftChoices(
+      this.run.skills,
+      this.meta,
+      this.currentStage.isBoss
+    );
+    this.run.screen = 'draft';
+    this.emitUI();
+  }
+
+  private triggerVictory(): void {
+    sfx.playVictory();
+    this.run.screen = 'victory';
+    this.meta.victories++;
+    const bonus = 50 + this.run.ascension * 15;
+    this.run.cogsEarnedThisRun += bonus;
+    this.meta.cogs += bonus;
+
+    if (
+      this.run.ascension === this.meta.highestAscensionUnlocked &&
+      this.meta.highestAscensionUnlocked < 10
+    ) {
+      this.meta.highestAscensionUnlocked++;
+      this.meta.selectedAscension = this.meta.highestAscensionUnlocked;
+    }
+
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  private triggerDefeat(reason: string): void {
+    if (this.run.screen === 'defeat') return;
+    sfx.playDefeat();
+    this.run.screen = 'defeat';
+    this.run.endReason = reason;
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  // =========================================================
+  // VISUAL FX & RENDER
+  // =========================================================
+
+  private updateVisualFX(dt: number): void {
+    for (const n of this.exhaustNodes) n.life -= dt;
+    this.exhaustNodes = this.exhaustNodes.filter((n) => n.life > 0);
+
+    for (const w of this.paintedWalls) w.life -= dt;
+    this.paintedWalls = this.paintedWalls.filter((w) => w.life > 0);
+
+    for (const p of this.particles) {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const d = Math.pow(p.drag, dt * 60);
+      p.vx *= d;
+      p.vy *= d;
+      if (p.rotation !== undefined && p.vRot !== undefined) {
+        p.rotation += p.vRot * dt;
+      }
+    }
+    this.particles = this.particles.filter((p) => p.life > 0);
+
+    for (const r of this.shockwaves) r.life -= dt;
+    this.shockwaves = this.shockwaves.filter((r) => r.life > 0);
+
+    for (const a of this.lightningArcs) a.life -= dt;
+    this.lightningArcs = this.lightningArcs.filter((a) => a.life > 0);
+
+    for (const t of this.floatingTexts) {
+      t.life -= dt;
+      t.y += t.vy * dt;
+      t.vy *= Math.pow(0.92, dt * 60);
+    }
+    this.floatingTexts = this.floatingTexts.filter((t) => t.life > 0);
+  }
+
+  private findNearestEnemy(x: number, y: number, excludeId?: string): EnemyEntity | null {
+    let best: EnemyEntity | null = null;
+    let bestD = Infinity;
+    for (const e of this.enemies) {
+      if (!e.active || e.id === excludeId) continue;
+      const d = dist(x, y, e.x, e.y);
+      if (d < bestD) {
+        best = e;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private findNearestEnemies(x: number, y: number, count: number, excludeId?: string): EnemyEntity[] {
+    return this.enemies
+      .filter((e) => e.active && e.id !== excludeId)
+      .sort((a, b) => dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y))
+      .slice(0, count);
+  }
+
+  public getBiome(): BiomeId {
+    return this.currentStage.biome;
+  }
+
+  public getOwnedSkillsList(): Array<{ def: SkillDef; stacks: number }> {
+    const out: Array<{ def: SkillDef; stacks: number }> = [];
+    for (const [id, stacks] of Object.entries(this.run.skills)) {
+      if (stacks > 0) {
+        const def = this.run.draftChoices.find((d) => d.id === id);
+        if (def) out.push({ def, stacks });
+      }
+    }
+    return out;
+  }
+
+  private render(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(CANVAS_WIDTH * dpr);
+    const targetH = Math.round(CANVAS_HEIGHT * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
+
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.renderer.render(this.ctx, {
+      time: this.time,
+      biome: this.currentStage.biome,
+      heroes: this.heroes,
+      selectedHeroId: this.run.selectedHero,
+      tagTeamReady: this.run.tagTeamReady,
+      enemies: this.enemies,
+      afterimages: this.afterimages,
+      obstacles: this.obstacles,
+      exhaustNodes: this.exhaustNodes,
+      paintedWalls: this.paintedWalls,
+      particles: this.particles,
+      lightningArcs: this.lightningArcs,
+      shockwaves: this.shockwaves,
+      floatingTexts: this.floatingTexts,
+      inspectedEnemyId: this.run.inspectedEnemyId,
+      shakeX: this.shakeX,
+      shakeY: this.shakeY,
+      aiming: {
+        active: this.aimActive,
+        hero: this.getHero(this.run.selectedHero) ?? null,
+        pullRatio: this.aimPullRatio,
+        dirX: this.aimDirX,
+        dirY: this.aimDirY,
+        anchorX: this.dragStartX,
+        anchorY: this.dragStartY,
+        currentX: this.dragCurrX,
+        currentY: this.dragCurrY,
+        trajectory: this.aimTrajectory,
+      },
+      phase: this.run.phase,
+      comboCount: this.run.comboCount,
+      turnDamageDealt: this.run.turnDamageDealt,
+    });
+  }
+}
+
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return Math.hypot(px - x1, py - y1);
+  const t = clamp(((px - x1) * dx + (py - y1) * dy) / l2, 0, 1);
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
