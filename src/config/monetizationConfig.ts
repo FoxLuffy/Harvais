@@ -14,12 +14,14 @@
  */
 export const MONETIZATION_CONFIG = {
   admob: {
-    // Flip to false ONLY for production Play Store builds with your own Ad Unit IDs!
+    // Kept true while waiting on Google Play verification & testing on your own phone
+    // (safely forces AdMob test ads so you never risk an invalid-traffic ban).
+    // Flip to false ONLY right before building your production Google Play .aab!
     isTesting: true,
-    // Google's official Android Interstitial Test ID
-    interstitialId: 'ca-app-pub-3940256099942544/1033173712',
-    // Google's official Android Rewarded Video Test ID
-    rewardedId: 'ca-app-pub-3940256099942544/5224354917',
+    // Real AdMob Android Interstitial Ad Unit ID (HARVAIS)
+    interstitialId: 'ca-app-pub-3606852798817846/7452305835',
+    // Real AdMob Android Rewarded Video Ad Unit ID (HARVAIS)
+    rewardedId: 'ca-app-pub-3606852798817846/7612087934',
   },
   revenueCat: {
     // Paste your RevenueCat Google Play public API key here (starts with "goog_")
