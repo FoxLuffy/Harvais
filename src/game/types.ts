@@ -5,9 +5,14 @@ export interface Vec2 {
 
 export type HeroId = 'harv' | 'ais';
 
-export type PigmentType = 'crimson' | 'cobalt' | 'amber' | 'viridian' | 'violet';
+export type PigmentType = 'crimson' | 'cobalt' | 'amber' | 'viridian' | 'violet' | 'obsidian';
 
-export type EngineModId = 'siege_v2' | 'turbocharger' | 'ram_plow' | 'scorch_jet';
+export type EngineModId =
+  | 'siege_v2'
+  | 'turbocharger'
+  | 'ram_plow'
+  | 'scorch_jet'
+  | 'resonance_dynamo';
 
 export type WorldMode = 'realm' | 'hell';
 
@@ -31,6 +36,7 @@ export type GameScreen =
   | 'world_map'
   | 'playing'
   | 'draft'
+  | 'shop'
   | 'event'
   | 'rest'
   | 'treasure'
@@ -48,6 +54,7 @@ export type MapNodeType =
   | 'combat'
   | 'elite'
   | 'event'
+  | 'shop'
   | 'rest'
   | 'treasure'
   | 'boss'
@@ -75,12 +82,33 @@ export interface WorldMapAct {
 export interface ExitGate {
   nodeId: string;
   nodeType: MapNodeType;
-  x: number; // center X on top wall
-  width: number;
+  side?: 'top' | 'left' | 'right'; // 'top' default; 'left'/'right' for hidden Secret Rift side doors!
+  x: number; // center X on top wall (or wall X for side doors)
+  y?: number; // center Y for side doors
+  width: number; // opening length along the wall
   color: string;
   icon: string;
   labelEn: string;
   labelNl: string;
+  isSecretDoor?: boolean;
+}
+
+export interface ShopOffer {
+  id: string;
+  kind: 'relic' | 'heal' | 'upgrade' | 'reroll';
+  skillId?: string;
+  price: number;
+  bought: boolean;
+}
+
+export interface ToastNotification {
+  id: string;
+  icon: string;
+  title: string;
+  subtitle?: string;
+  accent: string;
+  life: number;
+  maxLife: number;
 }
 
 export interface BonusCogOrb {
@@ -488,16 +516,21 @@ export interface RunState {
   partyHp: number;
   partyMaxHp: number;
   partyShield: number;
-  cogsEarnedThisRun: number;
+  gold: number; // Mid-run currency spent in Shops, Events & Shrines
+  goldEarnedThisRun: number;
+  cogsEarnedThisRun: number; // Meta currency spent in Forge & Palette between runs
   selectedHero: HeroId;
   lastLaunchedHero: HeroId | null;
   lockedHero: HeroId | null; // Mandatory alternation: the hero who just acted rests this turn
   tagTeamReady: boolean;
+  resonanceCharge: number; // Charges when either hero hits an enemy; resets per battle
+  resonanceMaxCharge: number;
   comboCount: number;
   turnDamageDealt: number;
   resonanceTriggeredThisTurn: boolean;
   skills: Record<string, number>;
   draftChoices: SkillDef[];
+  shopOffers: ShopOffer[];
   rerollsLeft: number;
   inspectedEnemyId: string | null;
   bannerText: string | null;
@@ -507,14 +540,16 @@ export interface RunState {
   storyLineIndex: number;
   tutorial: TutorialState;
   worldMap: WorldMapAct | null;
-  actIndex: number; // 0..2
+  actIndex: number; // 0..3
   currentNodeType: MapNodeType;
   pendingPostDraftExit: boolean;
   activeEvent: WorldEventDef | null;
   eventResultText: string | null;
   treasureCogsAwarded: number;
+  treasureGoldAwarded: number;
   usedEventIds: string[];
   hasChromaticKey: boolean;
+  secretRiftSeenThisRun: boolean;
   phoenixUsedThisBattle: boolean;
   ricochetChargeStacks: number;
   reactionCountThisTurn: number;
@@ -522,6 +557,14 @@ export interface RunState {
   worldMode: WorldMode;
   tookHpDamageThisBattle: boolean;
   resonanceCountThisBattle: number;
+  stageClearSummary: {
+    goldGained: number;
+    cogsGained: number;
+    underPar: boolean;
+    turns: number;
+    par: number;
+    isSecretBoss: boolean;
+  } | null;
   pendingPostStoryAction?: 'victory_archivist' | 'victory_devil' | null;
   endReason?: string;
 }

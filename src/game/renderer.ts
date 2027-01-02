@@ -28,6 +28,8 @@ export interface RenderContextData {
   selectedHeroId: 'harv' | 'ais';
   lockedHeroId: 'harv' | 'ais' | null;
   tagTeamReady: boolean;
+  resonanceCharge: number;
+  resonanceMaxCharge: number;
   resonanceLabel: string;
   restingLabel: string;
   enemies: EnemyEntity[];
@@ -259,9 +261,12 @@ export class ArenaRenderer {
     // 14. Floating Damage Numbers & Combo Callouts
     this.drawFloatingTexts(ctx, data.floatingTexts);
 
-    // 15. Live 60fps Canvas Combo Badge during Chaos Phase
+    // 15. Live 60fps Canvas Combo Badge & Resonance Charge Meter during Battle
     if (data.phase === 'launch' && data.comboCount > 0) {
       this.drawLiveComboBadge(ctx, data.comboCount, data.turnDamageDealt, data.time);
+    }
+    if (data.phase === 'aim' || data.phase === 'launch') {
+      this.drawResonanceMeter(ctx, data.resonanceCharge, data.resonanceMaxCharge, data.time);
     }
 
     ctx.restore();
@@ -295,6 +300,50 @@ export class ArenaRenderer {
     ctx.fillStyle = '#f8f2e4';
     ctx.font = '800 10.5px system-ui, sans-serif';
     ctx.fillText(`${totalDmg} DMG`, 0, 11);
+    ctx.restore();
+  }
+
+  private drawResonanceMeter(
+    ctx: CanvasRenderingContext2D,
+    charge: number,
+    maxCharge: number,
+    time: number
+  ): void {
+    const ready = charge >= maxCharge;
+    ctx.save();
+    ctx.translate(ARENA_BOUNDS.left + 72, ARENA_BOUNDS.top + 24);
+
+    ctx.fillStyle = ready ? 'rgba(66, 32, 6, 0.92)' : 'rgba(16, 12, 26, 0.82)';
+    ctx.strokeStyle = ready ? '#fde047' : 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = ready ? 2.2 : 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-62, -15, 124, 30, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    // Charge pips
+    const pipW = 14;
+    const gap = 5;
+    const totalW = maxCharge * pipW + (maxCharge - 1) * gap;
+    const startX = -totalW * 0.5;
+    for (let i = 0; i < maxCharge; i++) {
+      const filled = i < charge;
+      ctx.fillStyle = filled
+        ? ready
+          ? `rgba(253, 224, 71, ${0.85 + Math.sin(time * 12) * 0.15})`
+          : '#38bdf8'
+        : 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(startX + i * (pipW + gap), 3, pipW, 6, 3);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = ready ? '#fef08a' : '#cbd5e1';
+    ctx.font = '900 9.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ready ? '⚡ RESONANCE READY!' : `⚡ CHARGE ${charge}/${maxCharge}`, 0, -5);
+
     ctx.restore();
   }
 
@@ -630,17 +679,54 @@ export class ArenaRenderer {
     if (exitGates.length === 0) {
       ctx.strokeRect(left - 2, top - 2, w + 4, h + 4);
     } else {
-      // Draw left, bottom, right walls solid, and leave physical OPENINGS in the top wall for each Exit Gate!
+      // Draw walls solid except open Top Exit Gates AND any Left/Right Hidden Secret Side Door!
+      const leftSecret = exitGates.find((g) => g.side === 'left' && g.y !== undefined);
+      const rightSecret = exitGates.find((g) => g.side === 'right' && g.y !== undefined);
+
+      // Left wall
+      if (leftSecret && leftSecret.y !== undefined) {
+        const gTop = leftSecret.y - leftSecret.width * 0.5;
+        const gBot = leftSecret.y + leftSecret.width * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(left - 2, top - 2);
+        ctx.lineTo(left - 2, gTop);
+        ctx.moveTo(left - 2, gBot);
+        ctx.lineTo(left - 2, bottom + 2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(left - 2, top - 2);
+        ctx.lineTo(left - 2, bottom + 2);
+        ctx.stroke();
+      }
+
+      // Bottom wall
       ctx.beginPath();
-      ctx.moveTo(left - 2, top - 2);
-      ctx.lineTo(left - 2, bottom + 2);
+      ctx.moveTo(left - 2, bottom + 2);
       ctx.lineTo(right + 2, bottom + 2);
-      ctx.lineTo(right + 2, top - 2);
       ctx.stroke();
 
-      const sorted = [...exitGates].sort((a, b) => a.x - b.x);
+      // Right wall
+      if (rightSecret && rightSecret.y !== undefined) {
+        const gTop = rightSecret.y - rightSecret.width * 0.5;
+        const gBot = rightSecret.y + rightSecret.width * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(right + 2, top - 2);
+        ctx.lineTo(right + 2, gTop);
+        ctx.moveTo(right + 2, gBot);
+        ctx.lineTo(right + 2, bottom + 2);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(right + 2, top - 2);
+        ctx.lineTo(right + 2, bottom + 2);
+        ctx.stroke();
+      }
+
+      // Top wall (open for top exit gates)
+      const topGates = exitGates.filter((g) => (g.side ?? 'top') === 'top').sort((a, b) => a.x - b.x);
       let cursorX = left - 2;
-      for (const g of sorted) {
+      for (const g of topGates) {
         const gLeft = g.x - g.width * 0.5;
         const gRight = g.x + g.width * 0.5;
         if (gLeft > cursorX) {
@@ -979,11 +1065,57 @@ export class ArenaRenderer {
     const topY = ARENA_BOUNDS.top;
 
     for (const gate of gates) {
+      const side = gate.side ?? 'top';
+      const isAimed = aimedGateId === gate.nodeId;
+      const pulse = 0.72 + Math.sin(time * 6.5) * 0.28;
+
+      if ((side === 'left' || side === 'right') && gate.y !== undefined) {
+        // HIDDEN SECRET RIFT SIDE DOOR! Flickering mysterious violet rift on the side wall!
+        const halfH = gate.width * 0.5;
+        const wallX = side === 'left' ? ARENA_BOUNDS.left : ARENA_BOUNDS.right;
+        const inward = side === 'left' ? 1 : -1;
+
+        const beam = ctx.createLinearGradient(wallX, gate.y, wallX + inward * 68, gate.y);
+        beam.addColorStop(0, isAimed ? 'rgba(232,121,249,0.85)' : 'rgba(192,132,252,0.52)');
+        beam.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = beam;
+        ctx.fillRect(
+          side === 'left' ? wallX : wallX - 68,
+          gate.y - halfH,
+          68,
+          gate.width
+        );
+
+        ctx.strokeStyle = isAimed ? '#ffffff' : '#e879f9';
+        ctx.shadowColor = '#e879f9';
+        ctx.shadowBlur = isAimed ? 20 : 12;
+        ctx.lineWidth = isAimed ? 5 : 3.5;
+        ctx.beginPath();
+        ctx.moveTo(wallX, gate.y - halfH);
+        ctx.lineTo(wallX, gate.y + halfH);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Subtle flickering mystery glyph ("🌌 ???") tucked neatly beside the wall crack
+        ctx.fillStyle = isAimed ? 'rgba(59, 7, 100, 0.96)' : 'rgba(24, 12, 42, 0.88)';
+        ctx.strokeStyle = isAimed ? '#fde047' : '#e879f9';
+        ctx.lineWidth = isAimed ? 2.2 : 1.5;
+        const badgeX = wallX + inward * 34;
+        ctx.beginPath();
+        ctx.roundRect(badgeX - 28, gate.y - 13, 56, 26, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f5d0fe';
+        ctx.font = '900 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`🌌 ???`, badgeX, gate.y);
+        continue;
+      }
+
       const halfW = gate.width * 0.5;
       const gLeft = gate.x - halfW;
       const gRight = gate.x + halfW;
-      const isAimed = aimedGateId === gate.nodeId;
-      const pulse = 0.75 + Math.sin(time * 6) * 0.25;
 
       // Glowing funnel beam spilling down from open top archway
       const beam = ctx.createLinearGradient(gate.x, topY - 8, gate.x, topY + 86);

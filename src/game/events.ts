@@ -26,7 +26,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'salvage_cart',
         label: { en: 'Trade Scrap Parts', nl: 'Ruil Schrootonderdelen' },
-        hint: { en: '+35 Aether-Cogs', nl: '+35 Ether-Tandwielen' },
+        hint: { en: '+50 Gold Crowns', nl: '+50 Gouden Kronen' },
       },
     ],
   },
@@ -45,8 +45,8 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'duplicate_skill',
         label: { en: 'Notarize & Duplicate Relic', nl: 'Notariseer & Dupliceer Reliek' },
-        hint: { en: 'Cost 25 ⚙ • Upgrade 1 owned Skill (+1 stack)', nl: 'Kost 25 ⚙ • Upgrade 1 eigen Reliek (+1 stapel)' },
-        costCogs: 25,
+        hint: { en: 'Cost 35 🪙 • Upgrade 1 owned Skill (+1 stack)', nl: 'Kost 35 🪙 • Upgrade 1 eigen Reliek (+1 stapel)' },
+        costCogs: 35,
       },
       {
         id: 'forge_pass',
@@ -56,7 +56,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'politely_leave',
         label: { en: 'Collect Unclaimed Stamps', nl: 'Raap Ongebruikte Zegels Op' },
-        hint: { en: '+20 Aether-Cogs', nl: '+20 Ether-Tandwielen' },
+        hint: { en: '+30 Gold Crowns', nl: '+30 Gouden Kronen' },
       },
     ],
   },
@@ -80,7 +80,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'harvest_cogs',
         label: { en: 'Strip the Gearbox Safely', nl: 'Demonteer de Tandwielkast Veilig' },
-        hint: { en: '+40 Aether-Cogs', nl: '+40 Ether-Tandwielen' },
+        hint: { en: '+55 Gold Crowns', nl: '+55 Gouden Kronen' },
       },
       {
         id: 'patch_armor',
@@ -104,13 +104,13 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'high_stakes',
         label: { en: 'Roll the Rune-Dice (65% Win)', nl: 'Gooi de Rune-Dobbelstenen (65% Kans)' },
-        hint: { en: 'Wager 20 ⚙ • Win +65 ⚙ & a Rare Skill!', nl: 'Inzet 20 ⚙ • Win +65 ⚙ & een Zeldzaam Reliek!' },
-        costCogs: 20,
+        hint: { en: 'Wager 30 🪙 • Win +95 🪙 & a Rare Skill!', nl: 'Inzet 30 🪙 • Win +95 🪙 & een Zeldzaam Reliek!' },
+        costCogs: 30,
       },
       {
         id: 'safe_tip',
         label: { en: 'Collect Spectator Coins', nl: 'Vang Kijkers-Tandwielen' },
-        hint: { en: '+18 Aether-Cogs, zero risk', nl: '+18 Ether-Tandwielen, nul risico' },
+        hint: { en: '+25 Gold Crowns, zero risk', nl: '+25 Gouden Kronen, nul risico' },
       },
     ],
   },
@@ -134,7 +134,7 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'bottle_ink',
         label: { en: 'Bottle & Sell to Smugglers', nl: 'Bottel & Verkoop aan Smokkelaars' },
-        hint: { en: '+32 Aether-Cogs', nl: '+32 Ether-Tandwielen' },
+        hint: { en: '+45 Gold Crowns', nl: '+45 Gouden Kronen' },
       },
       {
         id: 'wash_wounds',
@@ -163,8 +163,8 @@ export const WORLD_EVENTS: WorldEventDef[] = [
       {
         id: 'offer_cogs',
         label: { en: 'Leave an Aether Offering', nl: 'Breng een Ether-Offer' },
-        hint: { en: 'Cost 15 ⚙ • Restore 100% Party HP!', nl: 'Kost 15 ⚙ • Herstel 100% Team-HP!' },
-        costCogs: 15,
+        hint: { en: 'Cost 25 🪙 • Restore 100% Party HP!', nl: 'Kost 25 🪙 • Herstel 100% Team-HP!' },
+        costCogs: 25,
       },
     ],
   },

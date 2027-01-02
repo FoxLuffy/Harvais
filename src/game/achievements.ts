@@ -39,8 +39,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       nl: 'Buiten het Perkament',
     },
     hint: {
-      en: 'Bounce into a glowing Violet Secret Rift gate on the World Map and defeat its Secret Boss.',
-      nl: 'Stuiter door een paarse Geheime Kloof-poort op de Wereldkaart en versla de Geheime Baas.',
+      en: 'After winning 1 run, spot and bounce through a hidden flickering Violet Side Door during exit selection and defeat its Secret Boss.',
+      nl: 'Na 1 overwinning: ontdek en stuiter door een verborgen paarse Zijdeur tijdens de uitgangskeuze en versla de Geheime Baas.',
     },
     unlocksRelicId: 'relic_rift_stabilizer',
   },
@@ -53,8 +53,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       nl: 'Onbeschreven Lot',
     },
     hint: {
-      en: 'Breach Secret Act IV (The Astral Scriptorium) with a Chromatic Key or on Cycle III+ and defeat The Eternal Archivist.',
-      nl: 'Betreed Geheime Akte IV (Het Astraal Scriptorium) met een Chromatische Sleutel of vanaf Cyclus III en versla De Eeuwige Archivaris.',
+      en: 'Beat 1 run to unlock hidden Secret Side Doors, claim a Chromatic Key inside one, then breach Secret Act IV after Act III and defeat The Eternal Archivist.',
+      nl: 'Win 1 run om Geheime Zijdeuren vrij te spelen, pak daar een Chromatische Sleutel en versla De Eeuwige Archivaris in Geheime Akte IV.',
     },
     unlocksRelicId: 'relic_chronicle_bookmark',
   },

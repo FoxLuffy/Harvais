@@ -141,8 +141,6 @@ const EN: Dict = {
   eventKicker: 'ROADSIDE ENCOUNTER',
   eventContinue: 'Continue to Exit Gates',
   eventNeedCogs: 'Need {cost} ⚙',
-  eventWonDice: 'JACKPOT! The Rune-Dice land on triple crowns! +{cogs} ⚙ and gained {skill}!',
-  eventLostDice: 'Snake-eyes on parchment! The goblins pocket your 20 ⚙ with a cheeky salute.',
   eventCoolantRes: 'Your boiler purrs! +10 Max HP and restored {heal} HP.',
   eventDipRes: 'Volatile paint surges through Harv’s treads! Gained {skill} (took 12 HP burn).',
   eventCogsRes: 'Nice haul! Banked +{cogs} Aether-Cogs.',
@@ -161,7 +159,6 @@ const EN: Dict = {
   restUpgradeTitle: 'Overclock a Relic',
   restUpgradeDesc: 'Upgrade 1 random owned Skill (+1 stack), or gain a new Skill if none owned.',
   restScavengeTitle: 'Scavenge the Turnpike',
-  restScavengeDesc: 'Gather +45 Aether-Cogs from roadside wreckage.',
 
   // Aether Vault (Treasure)
   vaultKicker: 'AETHER VAULT',
@@ -217,6 +214,34 @@ const EN: Dict = {
   achUnlockedSub: 'New Relic now purchasable in Forge & Palette!',
   shopLockedByAch: 'Complete Achievement to unlock:',
   viewAchHintsBtn: '🏆 View Achievement Hints',
+
+  // Dual currencies, Pure Unlocks, Mid-run Shop, Stage Clear Summary, Resonance Charge
+  goldLabel: 'Gold Crowns',
+  forgeSubtitle: 'All unlocks—zero stat grinding! Spend Aether-Cogs (⚙) to expand your arsenal.',
+  forgeRelicsSection: 'Forge Blueprint Relics (Unlock for Runs)',
+  achRelicsSection: 'Achievement-Gated Relics',
+  exitSecretHintSub: 'Wait... is that a flickering rift on the side wall?! Bounce into a gate!',
+  chromaticKeyToast: 'Chromatic Key claimed! Secret Act IV will open after Act III!',
+  stageClearHeading: 'ENCOUNTER CLEARED!',
+  continueToRewards: 'Continue to Rewards',
+  zeroHealNote: 'Post-combat heal: 0 HP (Visit Repair Pits, Shops, or draft healing relics!)',
+  eventGoldRes: 'Nice haul! Collected +{gold} 🪙 Gold Crowns.',
+  eventWonDice: 'JACKPOT! The Rune-Dice land on triple crowns! +{gold} 🪙 and gained {skill}!',
+  eventLostDice: 'Snake-eyes on parchment! The goblins pocket your 30 🪙 with a cheeky salute.',
+  eventNeedGold: 'Need {cost} 🪙',
+  restScavengeDesc: 'Gather +60 🪙 Gold Crowns from roadside wreckage.',
+
+  // Mid-run Wandering Tinker Shop
+  shopKicker: 'WANDERING TINKER SHOP',
+  shopTitle: 'Spend Gold Crowns (🪙)',
+  shopDesc: '“Freshly forged relics, emergency welding, and overclocking—Gold Crowns only, paladin!”',
+  shopHealTitle: 'Emergency Field Repair',
+  shopHealDesc: 'Restore 40% of Max Party HP (+{heal} HP).',
+  shopUpgradeTitle: 'Anvil Overclock',
+  shopUpgradeDesc: 'Upgrade 1 random owned Relic by +1 level!',
+  shopLeave: 'Leave Shop → Exit Gates',
+  soldOut: 'SOLD',
+  upgradeDeltaPrefix: '▲ Upgrade:',
 };
 
 const NL: Dict = {
@@ -358,8 +383,6 @@ const NL: Dict = {
   eventKicker: 'ONDERWEG-GEBEURTENIS',
   eventContinue: 'Door naar Uitgangspoorten',
   eventNeedCogs: 'Kost {cost} ⚙',
-  eventWonDice: 'JACKPOT! De Rune-Dobbelstenen tonen drie kronen! +{cogs} ⚙ en je kreeg {skill}!',
-  eventLostDice: 'Pech op perkament! De goblins strijken je 20 ⚙ op met een grijns.',
   eventCoolantRes: 'Je ketel spint! +10 Max HP en {heal} HP hersteld.',
   eventDipRes: 'Vluchtige verf stroomt door Harvs banden! Je kreeg {skill} (12 HP brandschade).',
   eventCogsRes: 'Mooie buit! +{cogs} Ether-Tandwielen bijgeschreven.',
@@ -378,7 +401,6 @@ const NL: Dict = {
   restUpgradeTitle: 'Reliek Overklokken',
   restUpgradeDesc: 'Upgrade 1 willekeurig eigen Reliek (+1 stapel), of krijg een nieuw Reliek.',
   restScavengeTitle: 'Langs de Weg Zoeken',
-  restScavengeDesc: 'Verzamel +45 Ether-Tandwielen uit wrakken langs de weg.',
 
   // Aether Vault (Treasure)
   vaultKicker: 'ETHER-SCHATKLUIS',
@@ -434,6 +456,34 @@ const NL: Dict = {
   achUnlockedSub: 'Nieuw Reliek nu te koop in Smidse & Palet!',
   shopLockedByAch: 'Behaal Prestatie om vrij te spelen:',
   viewAchHintsBtn: '🏆 Bekijk Prestatie-Hints',
+
+  // Dual currencies, Pure Unlocks, Mid-run Shop, Stage Clear Summary, Resonance Charge
+  goldLabel: 'Gouden Kronen',
+  forgeSubtitle: 'Alleen vrijspelingen—geen stat-grind! Gebruik Ether-Tandwielen (⚙) voor nieuwe mods, verf & relieken.',
+  forgeRelicsSection: 'Smidse-Relieken (Vrijspelen voor Runs)',
+  achRelicsSection: 'Prestatie-Relieken',
+  exitSecretHintSub: 'Wacht... flikkert daar een geheime scheur in de zijmuur?! Stuiter door een poort!',
+  chromaticKeyToast: 'Chromatische Sleutel gepakt! Geheime Akte IV opent na Akte III!',
+  stageClearHeading: 'GEVECHT GEWONNEN!',
+  continueToRewards: 'Door naar Beloningen',
+  zeroHealNote: 'Genezing na gevecht: 0 HP (Bezoek Rustplekken, Winkels of kies genezingsrelieken!)',
+  eventGoldRes: 'Mooie buit! +{gold} 🪙 Gouden Kronen verzameld.',
+  eventWonDice: 'JACKPOT! De Rune-Dobbelstenen tonen drie kronen! +{gold} 🪙 en je kreeg {skill}!',
+  eventLostDice: 'Pech op perkament! De goblins strijken je 30 🪙 op met een grijns.',
+  eventNeedGold: 'Kost {cost} 🪙',
+  restScavengeDesc: 'Verzamel +60 🪙 Gouden Kronen uit wrakken langs de weg.',
+
+  // Mid-run Wandering Tinker Shop
+  shopKicker: 'RONDREIZENDE KETELLAPPER',
+  shopTitle: 'Geef Gouden Kronen uit (🪙)',
+  shopDesc: '“Vers gesmede relieken, noodreparaties en overklokken—alleen Gouden Kronen, paladijn!”',
+  shopHealTitle: 'Noodreparatie',
+  shopHealDesc: 'Herstel 40% van Max Team-HP (+{heal} HP).',
+  shopUpgradeTitle: 'Aambeeld-Overklok',
+  shopUpgradeDesc: 'Upgrade 1 willekeurig eigen Reliek met +1 niveau!',
+  shopLeave: 'Verlaat Winkel → Uitgangspoorten',
+  soldOut: 'UITVERKOCHT',
+  upgradeDeltaPrefix: '▲ Verbetering:',
 };
 
 const TABLES: Record<Language, Dict> = { en: EN, nl: NL };
@@ -490,6 +540,11 @@ export const PIGMENT_NL: Record<
     short: 'Zwaartekrachtdraaikolk',
     description: 'Trekt nabije vijanden hard naar binnen voor verwoestende kettingbotsingen.',
   },
+  obsidian: {
+    name: 'Obsidiaan',
+    short: 'Pantserbreker',
+    description: 'Verbrijzelt 100% Pantser en deelt verpletterende schokschade uit (+35% tegen Bazen).',
+  },
 };
 
 export const ENGINE_MOD_NL: Record<
@@ -515,6 +570,11 @@ export const ENGINE_MOD_NL: Record<
     name: 'Drakenneus-Straal',
     tagline: 'Vlammend Uitlaatspoor',
     description: 'Uitlaatspoor is 40% breder, blijft langer branden en doet +65% brandschade.',
+  },
+  resonance_dynamo: {
+    name: 'Resonantie-Dynamo',
+    tagline: 'Voorgeladen Dynamo',
+    description: 'Start elk gevecht met 2/3 Resonantie-lading al opgeladen!',
   },
 };
 
@@ -787,8 +847,38 @@ export const SKILL_NL: Record<string, { name: string; description: string; flavo
   },
   relic_mint_press: {
     name: 'Keizerlijke Muntpers',
-    description: 'Elke verslagen vijand levert +60% extra Ether-Tandwielen op en herstelt +3 Team-HP.',
-    flavor: 'Perst glimmende tandwielen rechtstreeks uit verslagen vijanden.',
+    description: 'Elke verslagen vijand levert +60% extra Gouden Kronen & Ether-Tandwielen op en herstelt +3 Team-HP.',
+    flavor: 'Perst glimmende munten rechtstreeks uit verslagen vijanden.',
+  },
+  dynamo_alternator: {
+    name: 'Dynamo-Wisselstroom',
+    description: 'Verlaagt benodigde Resonantie-lading met -1 per stapel (3 → 2 → 1 vijandtreffer!) en +15% Resonantie-schade.',
+    flavor: 'Kortsluiting rechtstreeks van bumper naar bumper.',
+  },
+  relic_precharged_cap: {
+    name: 'Voorgeladen Condensator',
+    description: 'Begin ELK gevecht met VOLLE Resonantie-lading (direct klaar op Beurt 1!) en +10% schokgolfbereik.',
+    flavor: 'Altijd opgeladen door Harvs stationaire uitlaat.',
+  },
+  relic_echo_capacitor: {
+    name: 'Overladen Vliegwiel',
+    description: 'Elke Resonantie-Combo geeft direct +1 Resonantie-lading per stapel terug en +25% schokgolfschade.',
+    flavor: 'Halve laadtijd, dubbele ravage.',
+  },
+  relic_field_medic_kit: {
+    name: 'Schildknaaps Veldset',
+    description: 'Herstelt 12 (+8/stapel) Team-HP na het winnen van elk gevecht!',
+    flavor: 'Ducttape, zalf en optimistisch laswerk.',
+  },
+  relic_tinker_vip_card: {
+    name: 'Ketellapper Gildepas',
+    description: 'Alle prijzen in de Rondreizende Winkel zijn 30% goedkoper en je krijgt +1 extra Reroll!',
+    flavor: 'Gepikt van een notaris die even niet oplette.',
+  },
+  relic_bounty_ledger: {
+    name: 'Struikrover-Kasboek',
+    description: 'Verdien +35% (+25%/stapel) meer Gouden Kronen uit elk gevecht en elke Schatkluis!',
+    flavor: 'Int de tol zelf maar eens voor de verandering.',
   },
 };
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'harvais-pwa-v5';
+const CACHE_NAME = 'harvais-pwa-v6';
 const CORE_ASSETS = [
   './',
   './index.html',

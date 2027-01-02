@@ -167,6 +167,16 @@ export function stepPhysics(
       const bounceMult = callbacks.wallBounceSpeedMult ? callbacks.wallBounceSpeedMult(b) : 1;
 
       if (b.x - b.radius < bounds.left) {
+        const gates = callbacks.exitGates;
+        if (b.kind === 'hero' && gates && gates.length > 0) {
+          const leftGate = gates.find(
+            (g) => g.side === 'left' && g.y !== undefined && Math.abs(b.y - g.y) <= g.width * 0.5 - b.radius * 0.1
+          );
+          if (leftGate) {
+            callbacks.onExitGateEnter?.(b, leftGate);
+            return;
+          }
+        }
         const impactSpeed = Math.abs(b.vx);
         b.x = bounds.left + b.radius;
         b.vx = Math.abs(b.vx) * b.restitution * bounceMult;
@@ -174,6 +184,16 @@ export function stepPhysics(
         b.bounces++;
         callbacks.onWallHit?.({ body: b, side: 'left', x: bounds.left, y: b.y, impactSpeed });
       } else if (b.x + b.radius > bounds.right) {
+        const gates = callbacks.exitGates;
+        if (b.kind === 'hero' && gates && gates.length > 0) {
+          const rightGate = gates.find(
+            (g) => g.side === 'right' && g.y !== undefined && Math.abs(b.y - g.y) <= g.width * 0.5 - b.radius * 0.1
+          );
+          if (rightGate) {
+            callbacks.onExitGateEnter?.(b, rightGate);
+            return;
+          }
+        }
         const impactSpeed = Math.abs(b.vx);
         b.x = bounds.right - b.radius;
         b.vx = -Math.abs(b.vx) * b.restitution * bounceMult;
@@ -187,7 +207,7 @@ export function stepPhysics(
         const gates = callbacks.exitGates;
         if (b.kind === 'hero' && gates && gates.length > 0) {
           const entered = gates.find(
-            (g) => Math.abs(b.x - g.x) <= g.width * 0.5 - b.radius * 0.15
+            (g) => (g.side ?? 'top') === 'top' && Math.abs(b.x - g.x) <= g.width * 0.5 - b.radius * 0.15
           );
           if (entered) {
             callbacks.onExitGateEnter?.(b, entered);
@@ -582,17 +602,39 @@ export function predictTrajectory(
       }
     }
 
-    // Check wall collision
+    // Check wall collision (including side-wall Secret Doors & top-wall Exit Gates!)
     let hitNormal: Vec2 | null = null;
     if (cx - radius <= bounds.left) {
+      if (exitGates.length > 0) {
+        const lg = exitGates.find(
+          (g) => g.side === 'left' && g.y !== undefined && Math.abs(cy - g.y) <= g.width * 0.5 - radius * 0.1
+        );
+        if (lg) {
+          hitGateId = lg.nodeId;
+          points.push({ x: bounds.left, y: cy });
+          return { points, bouncePoint, firstHitBodyId, firstHitKind, firstHitPoint, hitGateId };
+        }
+      }
       cx = bounds.left + radius;
       hitNormal = { x: 1, y: 0 };
     } else if (cx + radius >= bounds.right) {
+      if (exitGates.length > 0) {
+        const rg = exitGates.find(
+          (g) => g.side === 'right' && g.y !== undefined && Math.abs(cy - g.y) <= g.width * 0.5 - radius * 0.1
+        );
+        if (rg) {
+          hitGateId = rg.nodeId;
+          points.push({ x: bounds.right, y: cy });
+          return { points, bouncePoint, firstHitBodyId, firstHitKind, firstHitPoint, hitGateId };
+        }
+      }
       cx = bounds.right - radius;
       hitNormal = { x: -1, y: 0 };
     } else if (cy - radius <= bounds.top) {
       if (exitGates.length > 0) {
-        const gate = exitGates.find((g) => Math.abs(cx - g.x) <= g.width * 0.5 - radius * 0.15);
+        const gate = exitGates.find(
+          (g) => (g.side ?? 'top') === 'top' && Math.abs(cx - g.x) <= g.width * 0.5 - radius * 0.15
+        );
         if (gate) {
           hitGateId = gate.nodeId;
           points.push({ x: cx, y: bounds.top });

@@ -11,18 +11,14 @@ import {
   STAGE_NL,
   t,
   tRarity,
-  UPGRADE_NL,
 } from '../game/i18n';
 import {
   ASCENSION_MODIFIERS,
   ENGINE_MOD_CATALOG,
-  getUpgradeCost,
-  getUpgradeLevel,
-  META_UPGRADES,
   PIGMENT_CATALOG,
   saveMetaProgress,
 } from '../game/meta';
-import { getSkillById, SKILL_POOL } from '../game/skills';
+import { getSkillById, getSkillUpgradePreview, SKILL_POOL } from '../game/skills';
 import { getPrologueForVictories, getVictoryEpilogue } from '../game/story';
 import type { EngineModId, Language, PigmentType, SkillDef } from '../game/types';
 import { getMapNode, NODE_META } from '../game/worldMap';
@@ -85,6 +81,8 @@ export class UIOverlay {
       this.renderBattleHUD();
     } else if (screen === 'draft') {
       this.renderDraftScreen();
+    } else if (screen === 'shop') {
+      this.renderShopScreen();
     } else if (screen === 'event') {
       this.renderEventScreen();
     } else if (screen === 'rest') {
@@ -95,13 +93,40 @@ export class UIOverlay {
       this.renderEndScreen(screen === 'victory');
     }
 
-    // Overlays that can appear on top of Title or Battle
+    // Overlays that persist across ALL screens
     if (this.showSettingsModal) {
       this.appendSettingsModal();
     }
     if (this.game.run.activeStory) {
       this.appendStoryOverlay();
     }
+    if (this.game.toasts.length > 0) {
+      this.appendToastsOverlay();
+    }
+  }
+
+  private appendToastsOverlay(): void {
+    const stack = document.createElement('div');
+    stack.className = 'toast-stack';
+    stack.innerHTML = this.game.toasts
+      .map(
+        (toast) => `
+          <div class="toast-card" data-toast-id="${toast.id}" style="border-color:${toast.accent};">
+            <span class="toast-icon">${toast.icon}</span>
+            <div style="flex:1;min-width:0;">
+              <div class="toast-title" style="color:${toast.accent};">${toast.title}</div>
+              ${toast.subtitle ? `<div class="toast-sub">${toast.subtitle}</div>` : ''}
+            </div>
+          </div>
+        `
+      )
+      .join('');
+    this.root.appendChild(stack);
+    stack.querySelectorAll<HTMLElement>('[data-toast-id]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.game.dismissToast(el.dataset.toastId!);
+      });
+    });
   }
 
   // =========================================================
@@ -246,7 +271,7 @@ export class UIOverlay {
       }
     });
     this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
-      this.game.openScreen('achievements')
+      this.game.openAchievements()
     );
     this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
       this.game.setWorldMode('realm')
@@ -435,36 +460,46 @@ export class UIOverlay {
   }
 
   // =========================================================
-  // FORGE & PALETTE METAPROGRESSION HUB
+  // FORGE & PALETTE — 100% PURE UNLOCKS (NO STAT UPGRADES!)
   // =========================================================
 
   private renderForgeScreen(): void {
     const lang = this.lang();
     const { meta } = this.game;
 
-    const upgradesHtml = META_UPGRADES.filter((u) => u.category === this.forgeTab)
-      .map((u) => {
-        const lvl = getUpgradeLevel(meta, u.id);
-        const maxed = lvl >= u.maxLevel;
-        const cost = getUpgradeCost(u, lvl);
-        const loc = lang === 'nl' && UPGRADE_NL[u.id] ? UPGRADE_NL[u.id] : u;
-        return `
-          <div class="shop-item">
-            <div class="shop-info">
-              <div class="s-name">${loc.name} <span style="color:#fcd34d;">(${lvl}/${u.maxLevel})</span></div>
-              <div class="s-desc">${loc.description}</div>
+    const renderRelicItem = (raw: SkillDef) => {
+      const r = this.locSkill(raw);
+      const unlocked = meta.unlockedRelics.includes(r.id);
+      const reqAch = r.requiredAchievement ? getAchievementById(r.requiredAchievement) : undefined;
+      const achDone = !reqAch || meta.achievements.includes(reqAch.id);
+      return `
+        <div class="shop-item" style="${!achDone ? 'opacity:0.75;border-style:dashed;' : ''}">
+          <div class="shop-info">
+            <div class="s-name" style="color:${achDone ? '#fde08d' : '#94a3b8'};">
+              ${achDone ? r.icon : '🔒'} ${r.name}
             </div>
-            <button class="buy-btn ${maxed ? 'equipped' : ''}" data-upgrade="${u.id}" ${
-          maxed || meta.cogs < cost ? 'disabled' : ''
-        }>
-              ${maxed ? t(lang, 'maxed') : `⚙ ${cost}`}
-            </button>
+            <div class="s-desc">
+              ${
+                achDone
+                  ? r.description
+                  : `<span style="color:#f0abfc;">${t(lang, 'shopLockedByAch')} <b>${reqAch!.title[lang]}</b> — ${reqAch!.hint[lang]}</span>`
+              }
+            </div>
           </div>
-        `;
-      })
-      .join('');
+          ${
+            !achDone
+              ? `<button class="buy-btn" disabled>🔒</button>`
+              : unlocked
+              ? `<button class="buy-btn equipped" disabled>${t(lang, 'inPool')}</button>`
+              : `<button class="buy-btn" data-buy-relic="${r.id}" ${
+                  meta.cogs < (r.unlockCost ?? 0) ? 'disabled' : ''
+                }>⚙ ${r.unlockCost}</button>`
+          }
+        </div>
+      `;
+    };
 
-    let specialtyHtml = '';
+    let bodyHtml = '';
     if (this.forgeTab === 'forge') {
       const modsHtml = (Object.keys(ENGINE_MOD_CATALOG) as EngineModId[])
         .map((id) => {
@@ -490,7 +525,17 @@ export class UIOverlay {
           `;
         })
         .join('');
-      specialtyHtml = `<div class="shop-section-title">${t(lang, 'harvEngineMods')}</div>${modsHtml}`;
+
+      const forgeRelics = SKILL_POOL.filter((s) => s.unlockCost && !s.requiredAchievement)
+        .map(renderRelicItem)
+        .join('');
+
+      bodyHtml = `
+        <div class="shop-section-title">${t(lang, 'harvEngineMods')}</div>
+        ${modsHtml}
+        <div class="shop-section-title">${t(lang, 'forgeRelicsSection')}</div>
+        ${forgeRelics}
+      `;
     } else {
       const pigmentsHtml = (Object.keys(PIGMENT_CATALOG) as PigmentType[])
         .map((id) => {
@@ -517,45 +562,16 @@ export class UIOverlay {
         })
         .join('');
 
-      const relicsHtml = SKILL_POOL.filter((s) => s.unlockCost)
-        .map((raw) => {
-          const r = this.locSkill(raw);
-          const unlocked = meta.unlockedRelics.includes(r.id);
-          const reqAch = r.requiredAchievement ? getAchievementById(r.requiredAchievement) : undefined;
-          const achDone = !reqAch || meta.achievements.includes(reqAch.id);
-          return `
-            <div class="shop-item" style="${!achDone ? 'opacity:0.75;border-style:dashed;' : ''}">
-              <div class="shop-info">
-                <div class="s-name" style="color:${achDone ? '#fde08d' : '#94a3b8'};">
-                  ${achDone ? r.icon : '🔒'} ${r.name}
-                </div>
-                <div class="s-desc">
-                  ${
-                    achDone
-                      ? r.description
-                      : `<span style="color:#f0abfc;">${t(lang, 'shopLockedByAch')} <b>${reqAch!.title[lang]}</b> — ${reqAch!.hint[lang]}</span>`
-                  }
-                </div>
-              </div>
-              ${
-                !achDone
-                  ? `<button class="buy-btn" disabled>🔒</button>`
-                  : unlocked
-                  ? `<button class="buy-btn equipped" disabled>${t(lang, 'inPool')}</button>`
-                  : `<button class="buy-btn" data-buy-relic="${r.id}" ${
-                      meta.cogs < (r.unlockCost ?? 0) ? 'disabled' : ''
-                    }>⚙ ${r.unlockCost}</button>`
-              }
-            </div>
-          `;
-        })
+      const achRelics = SKILL_POOL.filter((s) => s.unlockCost && s.requiredAchievement)
+        .map(renderRelicItem)
         .join('');
 
-      specialtyHtml = `
-        <div class="shop-section-title">${t(lang, 'aisPigments')}</div>${pigmentsHtml}
-        <div class="shop-section-title">${t(lang, 'legendaryRelics')}</div>
+      bodyHtml = `
+        <div class="shop-section-title">${t(lang, 'aisPigments')}</div>
+        ${pigmentsHtml}
+        <div class="shop-section-title">${t(lang, 'achRelicsSection')}</div>
         <button class="mini-btn" id="btn-forge-ach" style="justify-content:center;padding:7px;border-color:#c084fc;color:#f0abfc;">${t(lang, 'viewAchHintsBtn')} (${meta.achievements.length}/${ACHIEVEMENTS.length})</button>
-        ${relicsHtml}
+        ${achRelics}
       `;
     }
 
@@ -567,15 +583,15 @@ export class UIOverlay {
           <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
         </div>
 
+        <div style="font-size:11px;color:#b5abc2;text-align:center;">${t(lang, 'forgeSubtitle')}</div>
+
         <div class="tab-row">
           <button class="tab-btn ${this.forgeTab === 'forge' ? 'active' : ''}" id="tab-forge">⚒ ${t(lang, 'tabForge')}</button>
           <button class="tab-btn ${this.forgeTab === 'palette' ? 'active' : ''}" id="tab-palette">🎨 ${t(lang, 'tabPalette')}</button>
         </div>
 
-        <div class="shop-section-title">${t(lang, 'permUpgrades')}</div>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          ${upgradesHtml}
-          ${specialtyHtml}
+          ${bodyHtml}
         </div>
       </div>
     `;
@@ -584,7 +600,7 @@ export class UIOverlay {
       this.game.openScreen('title')
     );
     this.root.querySelector('#btn-forge-ach')?.addEventListener('click', () =>
-      this.game.openScreen('achievements')
+      this.game.openAchievements()
     );
     this.root.querySelector('#tab-forge')?.addEventListener('click', () => {
       sfx.playUiClick();
@@ -595,23 +611,6 @@ export class UIOverlay {
       sfx.playUiClick();
       this.forgeTab = 'palette';
       this.render();
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>('[data-upgrade]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.upgrade!;
-        const def = META_UPGRADES.find((u) => u.id === id);
-        if (!def) return;
-        const lvl = getUpgradeLevel(meta, id);
-        const cost = getUpgradeCost(def, lvl);
-        if (lvl < def.maxLevel && meta.cogs >= cost) {
-          meta.cogs -= cost;
-          meta.upgrades[id] = lvl + 1;
-          saveMetaProgress(meta);
-          sfx.playStageClear();
-          this.render();
-        }
-      });
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-buy-mod]').forEach((btn) => {
@@ -750,7 +749,7 @@ export class UIOverlay {
     `;
 
     this.root.querySelector('#btn-ach-back')?.addEventListener('click', () =>
-      this.game.openScreen('title')
+      this.game.closeAchievements()
     );
     this.root.querySelector('#btn-ach-forge')?.addEventListener('click', () => {
       this.forgeTab = 'palette';
@@ -934,6 +933,31 @@ export class UIOverlay {
       `
       : '';
 
+    const stageClearHtml =
+      run.phase === 'stage_clear' && run.stageClearSummary && !run.tutorial.active
+        ? `
+          <div class="stage-clear-overlay">
+            <div class="stage-clear-card">
+              <div class="title-kicker">${
+                run.stageClearSummary.isSecretBoss ? `🌌 ${t(lang, 'secretClearedTitle')}` : `✦ ${t(lang, 'stageClearHeading')}`
+              }</div>
+              <div style="font-size:16px;font-weight:900;color:#fde08d;">
+                +🪙 ${run.stageClearSummary.goldGained} &nbsp;•&nbsp; +⚙ ${run.stageClearSummary.cogsGained}
+              </div>
+              ${
+                run.stageClearSummary.underPar
+                  ? `<div style="font-size:11.5px;color:#4ade80;font-weight:800;">⚡ Par Bonus (${run.stageClearSummary.turns}/${run.stageClearSummary.par})!</div>`
+                  : ''
+              }
+              <div style="font-size:10.5px;color:#b5abc2;">
+                ❤ ${run.partyHp}/${run.partyMaxHp} • ${t(lang, 'zeroHealNote')}
+              </div>
+              <button class="primary-cta" id="btn-stage-clear-next">▶ ${t(lang, 'continueToRewards')}</button>
+            </div>
+          </div>
+        `
+        : '';
+
     this.root.innerHTML = `
       <div class="hud-top">
         <div class="hud-row">
@@ -946,11 +970,12 @@ export class UIOverlay {
             }</span>
           </div>
           <div class="hud-actions">
-            <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
+            <span class="mini-btn cog-pill">🪙 ${run.gold}</span>
+            <span class="mini-btn" style="color:#cbd5e1;">⚙ ${meta.cogs}</span>
             ${
               run.tutorial.active
                 ? `<button class="mini-btn" id="btn-exit-tut">✕ ${t(lang, 'tutExit')}</button>`
-                : `<button class="mini-btn" id="btn-map">🗺️ ${t(lang, 'mapBtn')}</button><button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
+                : `<button class="mini-btn" id="btn-map">🗺️</button><button class="mini-btn" id="btn-mid-ach">🏆</button><button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
             }
             <button class="mini-btn" id="btn-settings">⚙️</button>
           </div>
@@ -968,6 +993,7 @@ export class UIOverlay {
       ${bannerHtml}
       ${tutorialHtml}
       ${inspectHtml}
+      ${stageClearHtml}
       ${deckModalHtml}
       ${tutorialCompleteHtml}
 
@@ -1026,7 +1052,7 @@ export class UIOverlay {
       this.game.selectHero('ais')
     );
     this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
-      this.game.openScreen('achievements')
+      this.game.openAchievements()
     );
     this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
       this.game.setWorldMode('realm')
@@ -1055,6 +1081,12 @@ export class UIOverlay {
     });
     this.root.querySelector('#btn-map')?.addEventListener('click', () => {
       this.game.openWorldMap();
+    });
+    this.root.querySelector('#btn-mid-ach')?.addEventListener('click', () => {
+      this.game.openAchievements();
+    });
+    this.root.querySelector('#btn-stage-clear-next')?.addEventListener('click', () => {
+      this.game.proceedFromStageClear();
     });
     this.root.querySelector('#btn-close-deck')?.addEventListener('click', () => {
       sfx.playUiClick();
@@ -1182,9 +1214,11 @@ export class UIOverlay {
           <div style="font-size:11px;color:#b5abc2;margin-top:2px;">${t(lang, 'mapLegend')}</div>
         </div>
 
-        <div class="map-canvas-box">
-          <svg class="map-svg" xmlns="http://www.w3.org/2000/svg">${linesSvg}</svg>
-          ${nodesHtml}
+        <div class="map-scroll-wrap">
+          <div class="map-canvas-tall" style="height:${maxRow >= 6 ? 620 : 420}px;">
+            <svg class="map-svg" xmlns="http://www.w3.org/2000/svg">${linesSvg}</svg>
+            ${nodesHtml}
+          </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
@@ -1217,17 +1251,17 @@ export class UIOverlay {
 
   private renderEventScreen(): void {
     const lang = this.lang();
-    const { run, meta } = this.game;
+    const { run } = this.game;
     const ev = run.activeEvent;
     if (!ev) return;
 
     const choicesHtml = ev.choices
       .map((c) => {
-        const cantAfford = Boolean(c.costCogs && meta.cogs < c.costCogs);
+        const cantAfford = Boolean(c.costCogs && run.gold < c.costCogs);
         return `
           <button class="event-choice-btn" data-event-choice="${c.id}" ${cantAfford ? 'disabled' : ''}>
             <span class="ec-title">${c.label[lang]} ${
-          cantAfford ? `<span style="color:#f87171;font-size:11px;">(${t(lang, 'eventNeedCogs', { cost: c.costCogs! })})</span>` : ''
+          cantAfford ? `<span style="color:#f87171;font-size:11px;">(${t(lang, 'eventNeedGold', { cost: c.costCogs! })})</span>` : ''
         }</span>
             <span class="ec-hint">${c.hint[lang]}</span>
           </button>
@@ -1240,8 +1274,9 @@ export class UIOverlay {
         <div class="hud-row">
           <span class="stage-pill">❓ ${t(lang, 'eventKicker')}</span>
           <div class="hud-actions">
-            <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
+            <span class="mini-btn cog-pill">🪙 ${run.gold}</span>
             <span class="mini-btn">❤ ${run.partyHp}/${run.partyMaxHp}</span>
+            <button class="mini-btn" id="btn-ev-ach">🏆</button>
           </div>
         </div>
 
@@ -1272,6 +1307,102 @@ export class UIOverlay {
     this.root.querySelector('#btn-event-done')?.addEventListener('click', () =>
       this.game.finishEventToExit()
     );
+    this.root.querySelector('#btn-ev-ach')?.addEventListener('click', () =>
+      this.game.openAchievements()
+    );
+  }
+
+  // =========================================================
+  // MID-RUN WANDERING TINKER SHOP (USES GOLD CROWNS 🪙)
+  // =========================================================
+
+  private renderShopScreen(): void {
+    const lang = this.lang();
+    const { run } = this.game;
+    const healAmt = Math.round(run.partyMaxHp * 0.4);
+
+    const offersHtml = run.shopOffers
+      .map((offer) => {
+        const cantAfford = run.gold < offer.price;
+        if (offer.kind === 'relic' && offer.skillId) {
+          const raw = getSkillById(offer.skillId);
+          if (!raw) return '';
+          const skill = this.locSkill(raw);
+          const owned = run.skills[skill.id] ?? 0;
+          const delta = getSkillUpgradePreview(skill.id, owned, lang);
+          return `
+            <div class="shop-item" style="${offer.bought ? 'opacity:0.45;' : ''}">
+              <div class="shop-info">
+                <div class="s-name">${skill.icon} ${skill.name} ${
+            owned > 0 ? `<span style="color:#86efac;font-size:11px;">(Lv ${owned}→${owned + 1})</span>` : ''
+          }</div>
+                <div class="s-desc">${skill.description}</div>
+                ${delta ? `<div class="upgrade-delta-pill">${t(lang, 'upgradeDeltaPrefix')} ${delta}</div>` : ''}
+              </div>
+              <button class="buy-btn ${offer.bought ? 'equipped' : ''}" data-shop-offer="${offer.id}" ${
+            offer.bought || cantAfford ? 'disabled' : ''
+          }>
+                ${offer.bought ? t(lang, 'soldOut') : `🪙 ${offer.price}`}
+              </button>
+            </div>
+          `;
+        }
+        const title = offer.kind === 'heal' ? `🩹 ${t(lang, 'shopHealTitle')}` : `⚒️ ${t(lang, 'shopUpgradeTitle')}`;
+        const desc =
+          offer.kind === 'heal'
+            ? t(lang, 'shopHealDesc', { heal: healAmt })
+            : t(lang, 'shopUpgradeDesc');
+        return `
+          <div class="shop-item" style="${offer.bought ? 'opacity:0.45;' : ''}">
+            <div class="shop-info">
+              <div class="s-name">${title}</div>
+              <div class="s-desc">${desc}</div>
+            </div>
+            <button class="buy-btn ${offer.bought ? 'equipped' : ''}" data-shop-offer="${offer.id}" ${
+          offer.bought || cantAfford ? 'disabled' : ''
+        }>
+              ${offer.bought ? t(lang, 'soldOut') : `🪙 ${offer.price}`}
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.root.innerHTML = `
+      <div class="modal-screen">
+        <div class="hud-row">
+          <span class="stage-pill">🏪 ${t(lang, 'shopKicker')}</span>
+          <div class="hud-actions">
+            <span class="mini-btn cog-pill">🪙 ${run.gold}</span>
+            <span class="mini-btn">❤ ${run.partyHp}/${run.partyMaxHp}</span>
+            <button class="mini-btn" id="btn-shop-ach">🏆</button>
+          </div>
+        </div>
+
+        <div class="slate-box" style="text-align:center;padding:12px;">
+          <h3 style="font-family:Georgia,serif;font-size:17px;">${t(lang, 'shopTitle')}</h3>
+          <p style="margin-top:4px;">${t(lang, 'shopDesc')}</p>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:9px;flex:1;">
+          ${offersHtml}
+        </div>
+
+        <button class="primary-cta" id="btn-leave-shop">🚪 ${t(lang, 'shopLeave')}</button>
+      </div>
+    `;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-shop-offer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.buyShopOffer(btn.dataset.shopOffer!);
+      });
+    });
+    this.root.querySelector('#btn-leave-shop')?.addEventListener('click', () =>
+      this.game.leaveShop()
+    );
+    this.root.querySelector('#btn-shop-ach')?.addEventListener('click', () =>
+      this.game.openAchievements()
+    );
   }
 
   // =========================================================
@@ -1280,7 +1411,7 @@ export class UIOverlay {
 
   private renderRestScreen(): void {
     const lang = this.lang();
-    const { run, meta } = this.game;
+    const { run } = this.game;
     const healAmt = Math.round(run.partyMaxHp * 0.5);
 
     this.root.innerHTML = `
@@ -1288,7 +1419,7 @@ export class UIOverlay {
         <div class="hud-row">
           <span class="stage-pill">⛺ ${t(lang, 'restKicker')}</span>
           <div class="hud-actions">
-            <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
+            <span class="mini-btn cog-pill">🪙 ${run.gold}</span>
             <span class="mini-btn">❤ ${run.partyHp}/${run.partyMaxHp}</span>
           </div>
         </div>
@@ -1341,7 +1472,7 @@ export class UIOverlay {
 
   private renderTreasureScreen(): void {
     const lang = this.lang();
-    const { run, meta } = this.game;
+    const { run } = this.game;
 
     this.root.innerHTML = `
       <div class="modal-screen" style="justify-content:center;text-align:center;">
@@ -1350,7 +1481,9 @@ export class UIOverlay {
         <div class="title-logo" style="font-size:28px;">${t(lang, 'vaultTitle')}</div>
         <div class="slate-box" style="margin:8px 0;">
           <p style="font-size:13px;color:#f8f2e4;">${t(lang, 'vaultDesc')}</p>
-          <p style="margin-top:10px;font-size:16px;font-weight:900;color:#fcd34d;">+${run.treasureCogsAwarded} ⚙ (Total: ${meta.cogs} ⚙)</p>
+          <p style="margin-top:10px;font-size:15px;font-weight:900;color:#fcd34d;">
+            +🪙 ${run.treasureGoldAwarded} &nbsp;•&nbsp; +⚙ ${run.treasureCogsAwarded}
+          </p>
         </div>
         <button class="primary-cta" id="btn-claim-vault">✦ ${t(lang, 'vaultClaim')}</button>
       </div>
@@ -1373,13 +1506,14 @@ export class UIOverlay {
       .map((raw) => {
         const skill = this.locSkill(raw);
         const owned = run.skills[skill.id] ?? 0;
+        const delta = getSkillUpgradePreview(skill.id, owned, lang);
         return `
           <button class="skill-card ${skill.rarity}" data-skill="${skill.id}">
             <div class="skill-top">
               <span class="skill-title">
                 <span>${skill.icon}</span>
                 <span>${skill.name}</span>
-                ${owned > 0 ? `<span style="color:#fde08d;font-size:11px;">(Lv ${owned} → ${owned + 1})</span>` : ''}
+                ${owned > 0 ? `<span style="color:#86efac;font-size:11px;">(Lv ${owned} → ${owned + 1})</span>` : ''}
               </span>
               <div class="skill-badges">
                 <span class="badge tag">${skill.tag}</span>
@@ -1387,6 +1521,7 @@ export class UIOverlay {
               </div>
             </div>
             <div class="skill-desc">${skill.description}</div>
+            ${delta ? `<div class="upgrade-delta-pill">${t(lang, 'upgradeDeltaPrefix')} ${delta}</div>` : ''}
             <div class="skill-flavor">${skill.flavor}</div>
           </button>
         `;

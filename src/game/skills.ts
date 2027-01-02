@@ -1,4 +1,4 @@
-import type { MetaProgress, SkillDef } from './types';
+import type { Language, MetaProgress, SkillDef } from './types';
 
 export const SKILL_POOL: SkillDef[] = [
   // === SYNERGY & BREAK-THE-GAME CORE ===
@@ -109,7 +109,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '♥',
     maxStacks: 3,
-    description: 'Defeating an enemy heals Party HP by 5 (+3/stack) and grants +3 Aether-Cogs.',
+    description: 'Defeating an enemy heals Party HP by 5 (+3/stack) and grants +6 Gold Crowns.',
     flavor: 'Salvage first, mourn later.',
   },
   {
@@ -302,9 +302,9 @@ export const SKILL_POOL: SkillDef[] = [
     name: 'Golden Gearbox',
     rarity: 'rare',
     tag: 'RELIC',
-    icon: '⚙',
+    icon: '🪙',
     maxStacks: 3,
-    description: 'Gain +1% total damage per 5 Aether-Cogs you currently hold (scales per stack, up to +120% per stack!).',
+    description: 'Gain +1% total damage per 4 Gold Crowns you currently hold (up to +120% per stack!).',
     flavor: 'Turns out money CAN buy kinetic energy.',
   },
   {
@@ -487,14 +487,223 @@ export const SKILL_POOL: SkillDef[] = [
     name: 'Imperial Mint Press',
     rarity: 'rare',
     tag: 'RELIC',
-    icon: '⚙',
+    icon: '🪙',
     maxStacks: 1,
     unlockCost: 115,
     requiredAchievement: 'ach_cog_baron',
-    description: 'Defeating any enemy grants +60% bonus Aether-Cogs and restores +3 Party HP.',
+    description: 'Defeating any enemy grants +60% bonus Gold Crowns & Aether-Cogs and restores +3 Party HP.',
     flavor: 'Prints shiny legal tender straight from defeated foes.',
   },
+  // === NEW RESONANCE-CHARGE & META-UNLOCK RELICS ===
+  {
+    id: 'dynamo_alternator',
+    name: 'Dynamo Alternator',
+    rarity: 'rare',
+    tag: 'SYNERGY',
+    icon: '⚡',
+    maxStacks: 2,
+    description: 'Reduces Resonance Charge needed by -1 per stack (3 → 2 → 1 enemy hit!) and grants +15% Resonance damage.',
+    flavor: 'Short-circuits directly from bumper to bumper.',
+  },
+  {
+    id: 'relic_precharged_cap',
+    name: 'Pre-Charged Capacitor',
+    rarity: 'legendary',
+    tag: 'SYNERGY',
+    icon: '🔋',
+    maxStacks: 1,
+    unlockCost: 85,
+    description: 'Start EVERY battle at FULL Resonance Charge (ready on Turn 1!) and +10% Resonance shockwave radius.',
+    flavor: 'Kept topped off by Harv’s idle exhaust.',
+  },
+  {
+    id: 'relic_echo_capacitor',
+    name: 'Overcharged Flywheel',
+    rarity: 'rare',
+    tag: 'SYNERGY',
+    icon: '⟳',
+    maxStacks: 2,
+    unlockCost: 95,
+    description: 'Triggering a Resonance Combo immediately refunds +1 Resonance Charge per stack and boosts shockwave damage +25%.',
+    flavor: 'Half the charge, double the collateral.',
+  },
+  {
+    id: 'relic_field_medic_kit',
+    name: 'Squire’s Field-Kit',
+    rarity: 'rare',
+    tag: 'RELIC',
+    icon: '🩹',
+    maxStacks: 3,
+    unlockCost: 70,
+    description: 'Restores 12 (+8/stack) Party HP after clearing every combat arena!',
+    flavor: 'Duct tape, salve, and optimistic welding.',
+  },
+  {
+    id: 'relic_tinker_vip_card',
+    name: 'Tinker’s Guild Pass',
+    rarity: 'rare',
+    tag: 'RELIC',
+    icon: '🏷',
+    maxStacks: 1,
+    unlockCost: 80,
+    description: 'All mid-run Wandering Tinker Shop prices are 30% cheaper and start each run with +1 Draft Reroll!',
+    flavor: 'Stolen off a notary who wasn’t looking.',
+  },
+  {
+    id: 'relic_bounty_ledger',
+    name: 'Highwayman’s Ledger',
+    rarity: 'rare',
+    tag: 'RELIC',
+    icon: '💰',
+    maxStacks: 2,
+    unlockCost: 100,
+    description: 'Earn +35% (+25%/stack) more Gold Crowns from every battle and Vault!',
+    flavor: 'Collect the tolls yourself for a change.',
+  },
 ];
+
+/**
+ * Returns an exact, clear before -> after preview string when leveling up an owned skill/relic!
+ */
+export function getSkillUpgradePreview(
+  skillId: string,
+  curLvl: number,
+  lang: Language
+): string | null {
+  if (curLvl <= 0) return null;
+  const next = curLvl + 1;
+  const nl = lang === 'nl';
+  switch (skillId) {
+    case 'prismatic_echo':
+      return nl ? `Nabeelden/stuiter: ${curLvl * 2} → ${next * 2}` : `Afterimages/bounce: ${curLvl * 2} → ${next * 2}`;
+    case 'perpetual_resonance':
+      return nl
+        ? `Gratis stuiters: +${curLvl * 2} → +${next * 2} • Schokgolf: +${curLvl * 45}% → +${next * 45}%`
+        : `Free bounces: +${curLvl * 2} → +${next * 2} • Shockwave: +${curLvl * 45}% → +${next * 45}%`;
+    case 'wall_slam_detonation':
+      return nl
+        ? `Muur-explosie: ${38 + (curLvl - 1) * 20}% → ${38 + (next - 1) * 20}% Max HP`
+        : `Wall Blast: ${38 + (curLvl - 1) * 20}% → ${38 + (next - 1) * 20}% Max HP`;
+    case 'catalytic_ignition':
+      return nl
+        ? `Ontsteking: ${(1.5 + curLvl * 0.6).toFixed(1)}× → ${(1.5 + next * 0.6).toFixed(1)}× schade`
+        : `Ignition Mult: ${(1.5 + curLvl * 0.6).toFixed(1)}× → ${(1.5 + next * 0.6).toFixed(1)}× dmg`;
+    case 'billiard_baron':
+      return nl
+        ? `Combo-groei/treffer: ×${(1 + 0.22 * curLvl).toFixed(2)} → ×${(1 + 0.22 * next).toFixed(2)}`
+        : `Combo Mult/hit: ×${(1 + 0.22 * curLvl).toFixed(2)} → ×${(1 + 0.22 * next).toFixed(2)}`;
+    case 'pinball_monarch':
+      return nl
+        ? `Stuiter-snelheid: +${curLvl * 10}% → +${next * 10}% • Schade: +${curLvl * 18}% → +${next * 18}%`
+        : `Bounce Speed: +${curLvl * 10}% → +${next * 10}% • Dmg/bounce: +${curLvl * 18}% → +${next * 18}%`;
+    case 'chromatic_cascade':
+      return nl
+        ? `Verspreiding: ${1 + curLvl} → ${1 + next} vijanden • Reactie: +${curLvl * 30}% → +${next * 30}%`
+        : `Spread: ${1 + curLvl} → ${1 + next} foes • Reaction dmg: +${curLvl * 30}% → +${next * 30}%`;
+    case 'nitro_overdrive':
+      return nl
+        ? `Snelheid-schaal: ×${Math.pow(1.45, curLvl).toFixed(2)} → ×${Math.pow(1.45, next).toFixed(2)}`
+        : `Velocity Scaling: ×${Math.pow(1.45, curLvl).toFixed(2)} → ×${Math.pow(1.45, next).toFixed(2)}`;
+    case 'tag_team_frenzy':
+      return nl
+        ? `Estafette: +${25 + curLvl * 35}% → +${25 + next * 35}% DMG • Schild: +${curLvl * 8} → +${next * 8}`
+        : `Relay Dmg: +${25 + curLvl * 35}% → +${25 + next * 35}% • Shield: +${curLvl * 8} → +${next * 8}`;
+    case 'wax_seal_aegis':
+      return nl
+        ? `Schild/beurt: +${10 + (curLvl - 1) * 8} → +${10 + (next - 1) * 8}`
+        : `Shield/turn: +${10 + (curLvl - 1) * 8} → +${10 + (next - 1) * 8}`;
+    case 'scrap_vampirism':
+      return nl
+        ? `Genezing/kill: +${5 + (curLvl - 1) * 3} → +${5 + (next - 1) * 3} HP • Goud: +${curLvl * 6} → +${next * 6}`
+        : `Heal/kill: +${5 + (curLvl - 1) * 3} → +${5 + (next - 1) * 3} HP • Gold: +${curLvl * 6} → +${next * 6}`;
+    case 'voltaic_axle':
+      return nl
+        ? `Bliksem-doelen: ${curLvl} → ${next} nabije vijanden`
+        : `Lightning targets: ${curLvl} → ${next} nearby foes`;
+    case 'pigment_bombard':
+      return nl
+        ? `Ais max stuiters: +${curLvl * 2} → +${next * 2}`
+        : `Ais max bounces: +${curLvl * 2} → +${next * 2}`;
+    case 'double_shift':
+      return nl
+        ? `Snelheid: +${curLvl * 22}% → +${next * 22}% • Terugslag: +${curLvl * 30}% → +${next * 30}%`
+        : `Launch Speed: +${curLvl * 22}% → +${next * 22}% • Knockback: +${curLvl * 30}% → +${next * 30}%`;
+    case 'exhaust_furnace':
+      return nl
+        ? `Uitlaatschade: +${curLvl * 70}% → +${next * 70}% • Breedte: +${curLvl * 16}% → +${next * 16}%`
+        : `Exhaust Dmg: +${curLvl * 70}% → +${next * 70}% • Width: +${curLvl * 16}% → +${next * 16}%`;
+    case 'chromatic_nova':
+      return nl
+        ? `Nova-schade: ${curLvl * 32} → ${next * 32} • Bereik: ${165 + curLvl * 22}px → ${165 + next * 22}px`
+        : `Nova Dmg: ${curLvl * 32} → ${next * 32} • Radius: ${165 + curLvl * 22}px → ${165 + next * 22}px`;
+    case 'domino_juggernaut':
+      return nl
+        ? `Bowlingschade: ${140 + (curLvl - 1) * 60}% → ${140 + (next - 1) * 60}%`
+        : `Bowling Dmg: ${140 + (curLvl - 1) * 60}% → ${140 + (next - 1) * 60}%`;
+    case 'painted_ricochet':
+      return nl
+        ? `Verfmuur-boost: +${curLvl * 30}% → +${next * 30}% snelheid`
+        : `Painted Wall Boost: +${curLvl * 30}% → +${next * 30}% speed`;
+    case 'crit_crankshaft':
+      return nl
+        ? `Krit-kans: +${curLvl * 22}% → +${next * 22}%`
+        : `Crit Chance: +${curLvl * 22}% → +${next * 22}%`;
+    case 'alchemist_overpressure':
+      return nl
+        ? `Reactieschade: +${curLvl * 25}% → +${next * 25}%`
+        : `Reaction Dmg: +${curLvl * 25}% → +${next * 25}%`;
+    case 'siege_grapple':
+      return nl
+        ? `Aangetrokken vijanden: ${1 + curLvl} → ${1 + next}`
+        : `Enemies pulled: ${1 + curLvl} → ${1 + next}`;
+    case 'quantum_inkwell':
+      return nl
+        ? `Tweede Pigment-kracht: ${curLvl * 75}% → ${next * 75}%`
+        : `Secondary Splash Power: ${curLvl * 75}% → ${next * 75}%`;
+    case 'mirror_shield':
+      return nl
+        ? `Weerkaatsing: ${250 + (curLvl - 1) * 100}% → ${250 + (next - 1) * 100}%`
+        : `Reflect Dmg: ${250 + (curLvl - 1) * 100}% → ${250 + (next - 1) * 100}%`;
+    case 'ricochet_capacitor':
+      return nl
+        ? `Schade per stuiter: +${16 + (curLvl - 1) * 8}% → +${16 + (next - 1) * 8}%`
+        : `Stored Dmg/bounce: +${16 + (curLvl - 1) * 8}% → +${16 + (next - 1) * 8}%`;
+    case 'bumper_barony':
+      return nl
+        ? `Scherven/obstakel: ${1 + curLvl} → ${1 + next}`
+        : `Shards/obstacle: ${1 + curLvl} → ${1 + next}`;
+    case 'golden_gearbox':
+      return nl
+        ? `Max schade-cap: +${curLvl * 120}% → +${next * 120}% (${curLvl}% → ${next}% / 4 Goud)`
+        : `Scaling: +${curLvl}% → +${next}% per 4 Gold (Cap +${next * 120}%)`;
+    case 'chromatic_siphon':
+      return nl
+        ? `Per reactie: +${curLvl * 4}→+${next * 4} Schild • +${curLvl * 2}→+${next * 2} HP`
+        : `Per reaction: +${curLvl * 4}→+${next * 4} Shield • +${curLvl * 2}→+${next * 2} HP`;
+    case 'twin_comet':
+      return nl
+        ? `Zonnestraal: ${85 + (curLvl - 1) * 55} → ${85 + (next - 1) * 55} DMG`
+        : `Solar Beam: ${85 + (curLvl - 1) * 55} → ${85 + (next - 1) * 55} DMG`;
+    case 'dynamo_alternator':
+      return nl
+        ? `Resonantie-lading nodig: ${Math.max(1, 3 - curLvl)} → ${Math.max(1, 3 - next)} treffers!`
+        : `Resonance Charge needed: ${Math.max(1, 3 - curLvl)} → ${Math.max(1, 3 - next)} hit!`;
+    case 'relic_echo_capacitor':
+      return nl
+        ? `Teruggave Resonantie-lading: +${curLvl} → +${next}`
+        : `Resonance Charge Refund: +${curLvl} → +${next}`;
+    case 'relic_field_medic_kit':
+      return nl
+        ? `Genezing na gevecht: +${12 + (curLvl - 1) * 8} → +${12 + (next - 1) * 8} HP`
+        : `Post-battle heal: +${12 + (curLvl - 1) * 8} → +${12 + (next - 1) * 8} HP`;
+    case 'relic_bounty_ledger':
+      return nl
+        ? `Extra Goud: +${35 + (curLvl - 1) * 25}% → +${35 + (next - 1) * 25}%`
+        : `Bonus Gold: +${35 + (curLvl - 1) * 25}% → +${35 + (next - 1) * 25}%`;
+    default:
+      return nl ? `Niveau ${curLvl} → ${next}` : `Rank ${curLvl} → ${next}`;
+  }
+}
 
 export function getSkillById(id: string): SkillDef | undefined {
   return SKILL_POOL.find((s) => s.id === id);

@@ -31,7 +31,6 @@ import {
   createDefaultMeta,
   ENGINE_MOD_CATALOG,
   getAscensionMultipliers,
-  getUpgradeLevel,
   loadActiveRunSnapshot,
   loadMetaProgress,
   PIGMENT_CATALOG,
@@ -68,9 +67,11 @@ import type {
   RunState,
   SavedRunSnapshot,
   ShockwaveRing,
+  ShopOffer,
   SkillDef,
   StageBlueprint,
   StorySequence,
+  ToastNotification,
   TrajectoryResult,
   Vec2,
   WorldMode,
@@ -101,6 +102,7 @@ export class HarvaisGame {
   public lightningArcs: LightningArc[] = [];
   public shockwaves: ShockwaveRing[] = [];
   public floatingTexts: FloatingText[] = [];
+  public toasts: ToastNotification[] = [];
 
   private renderer: ArenaRenderer;
   private canvas: HTMLCanvasElement;
@@ -126,6 +128,7 @@ export class HarvaisGame {
   private exitLaunchInFlight = false;
   private exitGateTransitioning = false;
   private mapReturnScreen: RunState['screen'] = 'playing';
+  private achReturnScreen: RunState['screen'] = 'title';
 
   // Pointer / Slingshot Aim state
   private pointerDown = false;
@@ -179,8 +182,7 @@ export class HarvaisGame {
   }
 
   private createInitialRunState(): RunState {
-    const hpBonus = getUpgradeLevel(this.meta, 'chassis_hp') * 15;
-    const maxHp = 110 + hpBonus;
+    const maxHp = 115;
     return {
       screen: 'title',
       phase: 'aim',
@@ -190,17 +192,22 @@ export class HarvaisGame {
       partyHp: maxHp,
       partyMaxHp: maxHp,
       partyShield: 0,
+      gold: 30, // Starting mid-run Gold Crowns pocket money
+      goldEarnedThisRun: 0,
       cogsEarnedThisRun: 0,
       selectedHero: 'harv',
       lastLaunchedHero: null,
       lockedHero: null,
       tagTeamReady: false,
+      resonanceCharge: 0,
+      resonanceMaxCharge: 3,
       comboCount: 0,
       turnDamageDealt: 0,
       resonanceTriggeredThisTurn: false,
       skills: {},
       draftChoices: [],
-      rerollsLeft: getUpgradeLevel(this.meta, 'draft_reroll'),
+      shopOffers: [],
+      rerollsLeft: 1,
       inspectedEnemyId: null,
       bannerText: null,
       bannerSubtext: null,
@@ -222,8 +229,10 @@ export class HarvaisGame {
       activeEvent: null,
       eventResultText: null,
       treasureCogsAwarded: 0,
+      treasureGoldAwarded: 0,
       usedEventIds: [],
       hasChromaticKey: false,
+      secretRiftSeenThisRun: false,
       phoenixUsedThisBattle: false,
       ricochetChargeStacks: 0,
       reactionCountThisTurn: 0,
@@ -231,6 +240,7 @@ export class HarvaisGame {
       worldMode: this.meta.selectedWorldMode ?? 'realm',
       tookHpDamageThisBattle: false,
       resonanceCountThisBattle: 0,
+      stageClearSummary: null,
       pendingPostStoryAction: null,
     };
   }
@@ -395,6 +405,44 @@ export class HarvaisGame {
     this.emitUI();
   }
 
+  public openAchievements(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    if (this.run.screen !== 'achievements') {
+      this.achReturnScreen = this.run.screen;
+    }
+    this.run.screen = 'achievements';
+    this.emitUI();
+  }
+
+  public closeAchievements(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.screen = this.achReturnScreen;
+    this.emitUI();
+  }
+
+  public pushToast(icon: string, title: string, subtitle?: string, accent = '#fde047', duration = 5.2): void {
+    this.toasts.push({
+      id: nextEntityId('toast'),
+      icon,
+      title,
+      subtitle,
+      accent,
+      life: duration,
+      maxLife: duration,
+    });
+    if (this.toasts.length > 3) {
+      this.toasts.shift();
+    }
+    this.emitUI();
+  }
+
+  public dismissToast(id: string): void {
+    this.toasts = this.toasts.filter((item) => item.id !== id);
+    this.emitUI();
+  }
+
   public unlockAchievement(achievementId: string): void {
     if (this.run.tutorial.active) return;
     if (this.meta.achievements.includes(achievementId)) return;
@@ -404,11 +452,13 @@ export class HarvaisGame {
     saveMetaProgress(this.meta);
     sfx.playStageClear();
     const lang = this.meta.language;
-    this.showBanner(
-      `🏆 ${t(lang, 'achUnlockedBanner')}: ${def.title[lang]}`,
-      t(lang, 'achUnlockedSub')
+    this.pushToast(
+      '🏆',
+      `${t(lang, 'achUnlockedBanner')}: ${def.title[lang]}`,
+      t(lang, 'achUnlockedSub'),
+      '#fde047',
+      5.5
     );
-    this.emitUI();
   }
 
   private checkCogAchievement(): void {
@@ -478,8 +528,9 @@ export class HarvaisGame {
     this.run.actIndex = 0;
     this.run.worldMap = generateActMap(0, this.meta.victories, this.run.worldMode);
     this.run.currentNodeType = 'combat';
-    // Cycle 3+ (2+ victories) starts with the Chromatic Key resonating in Ais's palette!
-    this.run.hasChromaticKey = this.run.worldMode === 'realm' && this.meta.victories >= 2;
+    // Secret Act IV now ONLY unlocks when you find & beat a hidden Side-Door Secret Rift during your run (unlocked after 1+ wins)!
+    this.run.hasChromaticKey = false;
+    this.run.secretRiftSeenThisRun = false;
 
     const { harv, ais } = createHeroes(this.meta);
     this.heroes = [harv, ais];
@@ -646,6 +697,9 @@ export class HarvaisGame {
     sfx.unlock();
     sfx.playStageClear();
     this.run.skills[skillId] = (this.run.skills[skillId] ?? 0) + 1;
+    if (skillId === 'relic_tinker_vip_card') {
+      this.run.rerollsLeft += 1;
+    }
     this.run.draftChoices = [];
 
     // Boss defeated? Advance to next Act World Map, Act IV, or Victory!
@@ -656,11 +710,7 @@ export class HarvaisGame {
       }
       if (this.run.actIndex === 2) {
         if (this.run.worldMode === 'hell') {
-          // Beating Hell Acts I-III unlocks Hell Act IV (Throne of Brimstone — The Devil)!
-          // If already unlocked (or carrying a Chromatic Key), march straight into Hell Act IV!
-          if (this.meta.hellAct4Unlocked || this.run.hasChromaticKey) {
-            this.meta.hellAct4Unlocked = true;
-            saveMetaProgress(this.meta);
+          if (this.meta.hellAct4Unlocked) {
             this.run.actIndex = 3;
             this.run.secretActEntered = true;
             this.run.worldMap = generateActMap(3, this.meta.victories, 'hell');
@@ -671,14 +721,13 @@ export class HarvaisGame {
             this.emitUI();
             return;
           }
-          // First Hell 3-Act Victory unlocks Hell Act IV for future runs!
           this.meta.hellAct4Unlocked = true;
           saveMetaProgress(this.meta);
           this.triggerVictory(false, false);
           return;
         }
-        // Realm Campaign: Check if Secret Act IV (The Astral Scriptorium) unlocks!
-        if (this.run.hasChromaticKey || this.meta.victories >= 2) {
+        // Realm Campaign: Secret Act IV ONLY opens if you beat 1+ run before AND claimed the Chromatic Key from a hidden Side-Door Secret Rift!
+        if (this.meta.victories >= 1 && this.run.hasChromaticKey) {
           this.run.actIndex = 3;
           this.run.secretActEntered = true;
           this.run.worldMap = generateActMap(3, this.meta.victories, 'realm');
@@ -711,15 +760,17 @@ export class HarvaisGame {
     if (!this.run.worldMap) return;
     const curNode = getMapNode(this.run.worldMap, this.run.worldMap.currentNodeId);
     if (!curNode || curNode.nextIds.length === 0) {
-      this.triggerVictory();
+      this.triggerVictory(false, false);
       return;
     }
     curNode.cleared = true;
 
+    const wasSecretRoom = this.run.currentNodeType === 'secret';
     this.run.screen = 'playing';
     this.run.phase = 'exit_select';
     this.run.inspectedEnemyId = null;
     this.run.lockedHero = null; // Either hero can take the Peglin exit shot!
+    this.run.stageClearSummary = null;
     this.exitLaunchInFlight = false;
     this.exitGateTransitioning = false;
 
@@ -728,8 +779,28 @@ export class HarvaisGame {
     this.exhaustNodes = [];
     this.paintedWalls = [];
 
-    this.exitGates = buildExitGatesForNode(this.run.worldMap, curNode.id);
-    const { pegs, orbs } = buildExitArenaPegsAndOrbs(this.exitGates.length);
+    // Hidden Side-Door Secret Rift! ONLY unlocked after beating 1+ run!
+    // Never shown on the World Map — cracks open on the left or right wall on mid-act exits!
+    let spawnSecretDoor = false;
+    if (
+      !wasSecretRoom &&
+      this.meta.victories >= 1 &&
+      !this.run.hasChromaticKey &&
+      this.run.actIndex < 3 &&
+      curNode.row >= 1 &&
+      curNode.row <= 5
+    ) {
+      const chance = !this.run.secretRiftSeenThisRun && curNode.row >= 4 ? 0.85 : 0.38;
+      if (Math.random() < chance) {
+        spawnSecretDoor = true;
+        this.run.secretRiftSeenThisRun = true;
+      }
+    }
+
+    this.exitGates = buildExitGatesForNode(this.run.worldMap, curNode.id, spawnSecretDoor);
+    const { pegs, orbs } = buildExitArenaPegsAndOrbs(
+      this.exitGates.filter((g) => (g.side ?? 'top') === 'top').length
+    );
     this.obstacles = pegs;
     this.bonusOrbs = orbs;
 
@@ -757,7 +828,9 @@ export class HarvaisGame {
 
     this.showBanner(
       t(this.meta.language, 'exitBannerTitle'),
-      t(this.meta.language, 'exitBannerSub')
+      spawnSecretDoor
+        ? t(this.meta.language, 'exitSecretHintSub')
+        : t(this.meta.language, 'exitBannerSub')
     );
     this.persistActiveRun();
     this.emitUI();
@@ -765,6 +838,21 @@ export class HarvaisGame {
 
   public enterMapNode(nodeId: string): void {
     if (!this.run.worldMap) return;
+
+    // Entering a hidden Side-Door Secret Rift! Keep worldMap.currentNodeId intact so we resume the Act after!
+    if (nodeId === '__SECRET_SIDE_DOOR__') {
+      this.run.currentNodeType = 'secret';
+      this.exitGates = [];
+      this.bonusOrbs = [];
+      this.exitLaunchInFlight = false;
+      this.exitGateTransitioning = false;
+      this.run.screen = 'playing';
+      this.loadStage(getSecretStageIndex(this.run.actIndex), true, false);
+      this.persistActiveRun();
+      this.emitUI();
+      return;
+    }
+
     const node = getMapNode(this.run.worldMap, nodeId);
     if (!node) return;
 
@@ -791,25 +879,32 @@ export class HarvaisGame {
     } else if (node.type === 'boss') {
       this.run.screen = 'playing';
       this.loadStage(getStageIndexForBiomeVariant(biome, 2), true, false);
-    } else if (node.type === 'secret') {
-      this.run.screen = 'playing';
-      this.loadStage(getSecretStageIndex(this.run.actIndex), true, false);
     } else if (node.type === 'event') {
       const ev = rollWorldEvent(this.run.usedEventIds);
       this.run.usedEventIds.push(ev.id);
       this.run.activeEvent = ev;
       this.run.eventResultText = null;
       this.run.screen = 'event';
+    } else if (node.type === 'shop') {
+      this.buildMidRunShopOffers();
+      this.run.eventResultText = null;
+      this.run.screen = 'shop';
     } else if (node.type === 'rest') {
       this.run.eventResultText = null;
       this.run.screen = 'rest';
     } else if (node.type === 'treasure') {
-      const cogMult = 1 + getUpgradeLevel(this.meta, 'aether_magnet') * 0.15;
-      const bonus = Math.round((38 + this.run.actIndex * 14) * cogMult);
-      this.run.treasureCogsAwarded = bonus;
-      this.run.cogsEarnedThisRun += bonus;
-      this.meta.cogs += bonus;
+      const ledger = this.skillRank('relic_bounty_ledger');
+      const goldMult = 1 + (ledger > 0 ? 0.35 + (ledger - 1) * 0.25 : 0);
+      const goldBonus = Math.round((50 + this.run.actIndex * 18) * goldMult);
+      const cogBonus = 22 + this.run.actIndex * 10;
+      this.run.treasureGoldAwarded = goldBonus;
+      this.run.treasureCogsAwarded = cogBonus;
+      this.run.gold += goldBonus;
+      this.run.goldEarnedThisRun += goldBonus;
+      this.run.cogsEarnedThisRun += cogBonus;
+      this.meta.cogs += cogBonus;
       saveMetaProgress(this.meta);
+      this.checkCogAchievement();
       sfx.playStageClear();
       this.run.screen = 'treasure';
     }
@@ -817,26 +912,98 @@ export class HarvaisGame {
     this.emitUI();
   }
 
+  private buildMidRunShopOffers(): void {
+    const asc = getAscensionMultipliers(this.run.ascension);
+    const vipMult = this.skillRank('relic_tinker_vip_card') > 0 ? 0.7 : 1.0;
+    const mult = asc.shopPriceMult * vipMult;
+
+    const picks = rollDraftChoices(this.run.skills, this.meta, Math.random() < 0.45);
+    const offers: ShopOffer[] = [];
+    picks.slice(0, 2).forEach((skill, i) => {
+      const base = skill.rarity === 'legendary' ? 95 : skill.rarity === 'rare' ? 65 : 42;
+      offers.push({
+        id: `shop_relic_${i}`,
+        kind: 'relic',
+        skillId: skill.id,
+        price: Math.round(base * mult),
+        bought: false,
+      });
+    });
+
+    offers.push({
+      id: 'shop_heal',
+      kind: 'heal',
+      price: Math.round(35 * mult),
+      bought: false,
+    });
+    offers.push({
+      id: 'shop_upgrade',
+      kind: 'upgrade',
+      price: Math.round(55 * mult),
+      bought: false,
+    });
+    this.run.shopOffers = offers;
+  }
+
+  public buyShopOffer(offerId: string): void {
+    const offer = this.run.shopOffers.find((o) => o.id === offerId);
+    if (!offer || offer.bought || this.run.gold < offer.price) return;
+    sfx.unlock();
+    sfx.playStageClear();
+    this.run.gold -= offer.price;
+    offer.bought = true;
+    const lang = this.meta.language;
+
+    if (offer.kind === 'relic' && offer.skillId) {
+      this.run.skills[offer.skillId] = (this.run.skills[offer.skillId] ?? 0) + 1;
+      if (offer.skillId === 'relic_tinker_vip_card') this.run.rerollsLeft += 1;
+    } else if (offer.kind === 'heal') {
+      const amt = Math.round(this.run.partyMaxHp * 0.4);
+      this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + amt);
+    } else if (offer.kind === 'upgrade') {
+      const ownedIds = Object.keys(this.run.skills).filter((id) => {
+        const def = getSkillById(id);
+        return def && (this.run.skills[id] ?? 0) < def.maxStacks;
+      });
+      if (ownedIds.length > 0) {
+        const id = ownedIds[Math.floor(Math.random() * ownedIds.length)];
+        this.run.skills[id] = (this.run.skills[id] ?? 0) + 1;
+        const def = getSkillById(id)!;
+        const name = lang === 'nl' && SKILL_NL[id] ? SKILL_NL[id].name : def.name;
+        this.pushToast('⚒️', t(lang, 'eventDupRes', { skill: name, lvl: this.run.skills[id] }), undefined, '#38bdf8', 3.5);
+      } else {
+        const fallback = rollDraftChoices(this.run.skills, this.meta, false)[0];
+        if (fallback) this.run.skills[fallback.id] = 1;
+      }
+    }
+    this.persistActiveRun();
+    this.emitUI();
+  }
+
+  public leaveShop(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.enterExitSelectPhase();
+  }
+
   public chooseEventOption(choiceId: string): void {
     const ev = this.run.activeEvent;
     if (!ev || this.run.eventResultText) return;
     const choice = ev.choices.find((c) => c.id === choiceId);
     if (!choice) return;
-    if (choice.costCogs && this.meta.cogs < choice.costCogs) return;
+    if (choice.costCogs && this.run.gold < choice.costCogs) return;
 
     sfx.unlock();
     sfx.playStageClear();
     const lang = this.meta.language;
 
     if (choice.costCogs) {
-      this.meta.cogs -= choice.costCogs;
-      saveMetaProgress(this.meta);
+      this.run.gold -= choice.costCogs;
     }
 
-    const grantCogs = (amt: number) => {
-      this.meta.cogs += amt;
-      this.run.cogsEarnedThisRun += amt;
-      saveMetaProgress(this.meta);
+    const grantGold = (amt: number) => {
+      this.run.gold += amt;
+      this.run.goldEarnedThisRun += amt;
       return amt;
     };
 
@@ -892,14 +1059,14 @@ export class HarvaisGame {
       case 'safe_tip':
       case 'bottle_ink': {
         const mapAmt: Record<string, number> = {
-          salvage_cart: 35,
-          politely_leave: 20,
-          harvest_cogs: 40,
-          safe_tip: 18,
-          bottle_ink: 32,
+          salvage_cart: 50,
+          politely_leave: 30,
+          harvest_cogs: 55,
+          safe_tip: 25,
+          bottle_ink: 45,
         };
-        const gained = grantCogs(mapAmt[choiceId] ?? 25);
-        this.run.eventResultText = t(lang, 'eventCogsRes', { cogs: gained });
+        const gained = grantGold(mapAmt[choiceId] ?? 35);
+        this.run.eventResultText = t(lang, 'eventGoldRes', { gold: gained });
         break;
       }
       case 'duplicate_skill': {
@@ -934,9 +1101,9 @@ export class HarvaisGame {
       }
       case 'high_stakes': {
         if (Math.random() < 0.65) {
-          const cogs = grantCogs(65);
+          const gold = grantGold(95);
           const skill = grantRandomSkill('rare');
-          this.run.eventResultText = t(lang, 'eventWonDice', { cogs, skill });
+          this.run.eventResultText = t(lang, 'eventWonDice', { gold, skill });
         } else {
           this.run.eventResultText = t(lang, 'eventLostDice');
         }
@@ -977,9 +1144,10 @@ export class HarvaisGame {
     sfx.unlock();
     sfx.playStageClear();
     const lang = this.meta.language;
+    const asc = getAscensionMultipliers(this.run.ascension);
 
     if (action === 'heal') {
-      const amt = Math.round(this.run.partyMaxHp * 0.5);
+      const amt = Math.round(this.run.partyMaxHp * asc.restHealRatio);
       const before = this.run.partyHp;
       this.run.partyHp = Math.min(this.run.partyMaxHp, this.run.partyHp + amt);
       this.run.eventResultText = t(lang, 'eventHealRes', { heal: Math.max(0, this.run.partyHp - before) });
@@ -1002,10 +1170,9 @@ export class HarvaisGame {
         this.run.eventResultText = t(lang, 'eventDupEmptyRes', { skill: name });
       }
     } else {
-      this.meta.cogs += 45;
-      this.run.cogsEarnedThisRun += 45;
-      saveMetaProgress(this.meta);
-      this.run.eventResultText = t(lang, 'eventCogsRes', { cogs: 45 });
+      this.run.gold += 60;
+      this.run.goldEarnedThisRun += 60;
+      this.run.eventResultText = t(lang, 'eventGoldRes', { gold: 60 });
     }
     this.emitUI();
   }
@@ -1058,8 +1225,16 @@ export class HarvaisGame {
     this.run.reactionCountThisTurn = 0;
     this.run.tookHpDamageThisBattle = false;
     this.run.resonanceCountThisBattle = 0;
+    this.run.stageClearSummary = null;
     this.exitGates = [];
     this.bonusOrbs = [];
+
+    // Resonance Charge resets every battle, unless pre-charged by Engine Mod / Relic!
+    const maxCharge = Math.max(1, 3 - this.skillRank('dynamo_alternator'));
+    this.run.resonanceMaxCharge = maxCharge;
+    const modStart = ENGINE_MOD_CATALOG[this.meta.selectedEngineMod]?.startResonanceCharge ?? 0;
+    this.run.resonanceCharge =
+      this.skillRank('relic_precharged_cap') > 0 ? maxCharge : Math.min(maxCharge, modStart);
 
     // Chronicle Bookmark: start every battle with +25 Shield!
     if (this.skillRank('relic_chronicle_bookmark') > 0) {
@@ -1186,7 +1361,7 @@ export class HarvaisGame {
   }
 
   private getPigmentDamageMult(): number {
-    return 1 + getUpgradeLevel(this.meta, 'pigment_potency') * 0.15;
+    return 1.0;
   }
 
   private addHitStop(sec: number): void {
@@ -1495,12 +1670,11 @@ export class HarvaisGame {
       for (const orb of this.bonusOrbs) {
         if (!orb.collected && dist(h.x, h.y, orb.x, orb.y) <= h.radius + orb.radius + 4) {
           orb.collected = true;
-          this.meta.cogs += orb.value;
-          this.run.cogsEarnedThisRun += orb.value;
-          saveMetaProgress(this.meta);
+          this.run.gold += orb.value;
+          this.run.goldEarnedThisRun += orb.value;
           sfx.playBounce(this.totalBouncesThisTurn + 5, true);
           this.spawnParticles(orb.x, orb.y, 10, '#fcd34d', 70, 220, 'shard');
-          this.spawnFloat(orb.x, orb.y - 10, `+${orb.value} ⚙`, '#fde047', 1.05, true);
+          this.spawnFloat(orb.x, orb.y - 10, `+${orb.value} 🪙`, '#fde047', 1.05, true);
           this.emitUI();
         }
       }
@@ -1511,9 +1685,10 @@ export class HarvaisGame {
       this.exitGateTransitioning = true;
       this.exitLaunchInFlight = false;
       sfx.playTeleport();
-      this.spawnShockwave(chosen.x, ARENA_BOUNDS.top + 8, 90, chosen.color, 5);
-      this.spawnParticles(chosen.x, ARENA_BOUNDS.top + 12, 22, chosen.color, 100, 320, 'shard');
-      // Crisp brief beat before entering chosen node
+      const fxX = chosen.side === 'left' ? ARENA_BOUNDS.left + 8 : chosen.side === 'right' ? ARENA_BOUNDS.right - 8 : chosen.x;
+      const fxY = chosen.y ?? ARENA_BOUNDS.top + 8;
+      this.spawnShockwave(fxX, fxY, 95, chosen.color, 5);
+      this.spawnParticles(fxX, fxY, 24, chosen.color, 100, 320, 'shard');
       setTimeout(() => {
         if (this.run.phase === 'exit_select') {
           this.enterMapNode(chosen.nodeId);
@@ -1669,9 +1844,10 @@ export class HarvaisGame {
       this.decayEntityVisuals(dt);
       this.updateEnemyTurn(dt);
     } else if (this.run.phase === 'stage_clear') {
-      this.stageClearDelay -= dt;
-      if (this.stageClearDelay <= 0) {
-        this.openPostBattleRewards();
+      // Wait for user to tap Continue (or tutorial completion), never auto-skip over cutscenes/notifications!
+      if (this.run.activeStory) return;
+      if (this.stageClearDelay > 0) {
+        this.stageClearDelay = Math.max(0, this.stageClearDelay - dt);
       }
     } else if (this.run.phase === 'exit_select') {
       this.updateExitSelectPhase(dt);
@@ -1774,9 +1950,7 @@ export class HarvaisGame {
           const mod = ENGINE_MOD_CATALOG[this.meta.selectedEngineMod] ?? ENGINE_MOD_CATALOG.siege_v2;
           const furnace = this.skillRank('exhaust_furnace');
           const molten = this.skillRank('relic_molten_treads') > 0 ? 2.0 : 1.0;
-          const exhaustDmg = Math.round(
-            9 * mod.exhaustMult * molten * (1 + furnace * 0.7) * (1 + getUpgradeLevel(this.meta, 'piston_tuning') * 0.1)
-          );
+          const exhaustDmg = Math.round(9 * mod.exhaustMult * molten * (1 + furnace * 0.7));
           const exhaustRadius = 21 * (mod.exhaustMult > 1.2 ? 1.35 : 1) * (1 + furnace * 0.16);
           const exhaustLife = (2.3 + furnace * 0.45) * molten;
           this.exhaustNodes.push({
@@ -2118,7 +2292,7 @@ export class HarvaisGame {
   private handleBodyHit(ev: BodyHitEvent): void {
     const { a, b, x, y, nx, ny, impactSpeed } = ev;
 
-    // 1. HERO <-> HERO: RESONANCE COMBO! (Core Hook)
+    // 1. HERO <-> HERO: RESONANCE COMBO (Only triggers when Resonance Charge is FULL!)
     if (a.kind === 'hero' && b.kind === 'hero') {
       const ha = a as HeroEntity;
       const hb = b as HeroEntity;
@@ -2126,7 +2300,20 @@ export class HarvaisGame {
       const speedB = Math.hypot(hb.vx, hb.vy);
       const striker = speedA >= speedB ? ha : hb;
       const partner = striker === ha ? hb : ha;
-      this.triggerResonanceCombo(striker, partner, x, y, nx, ny);
+      if (this.run.resonanceCharge >= this.run.resonanceMaxCharge) {
+        this.triggerResonanceCombo(striker, partner, x, y, nx, ny);
+      } else if (this.resonanceCooldown <= 0) {
+        this.resonanceCooldown = 0.25;
+        sfx.playBounce(2, false);
+        this.spawnParticles(x, y, 6, '#94a3b8', 60, 160, 'spark');
+        this.spawnFloat(
+          x,
+          y - 22,
+          `⚡ ${this.run.resonanceCharge}/${this.run.resonanceMaxCharge}`,
+          '#cbd5e1',
+          0.85
+        );
+      }
       return;
     }
 
@@ -2181,6 +2368,10 @@ export class HarvaisGame {
     if (this.resonanceCooldown > 0) return;
     this.resonanceCooldown = 0.28;
 
+    // Consume Resonance Charge (refunded by Overcharged Flywheel relic!)
+    const refund = this.skillRank('relic_echo_capacitor');
+    this.run.resonanceCharge = Math.min(this.run.resonanceMaxCharge, refund);
+
     const perpRank = this.skillRank('perpetual_resonance');
     const sparkplug = this.skillRank('relic_philosopher_sparkplug');
     const aegis = this.skillRank('wax_seal_aegis');
@@ -2232,9 +2423,13 @@ export class HarvaisGame {
       partner.vx = pDir.x * billiardSpeed;
       partner.vy = pDir.y * billiardSpeed;
 
-      const waveRadius = 175 + perpRank * 25;
+      const waveRadius =
+        (175 + perpRank * 25) * (this.skillRank('relic_precharged_cap') > 0 ? 1.1 : 1);
       const waveDmg = Math.round(
-        26 * this.getPigmentDamageMult() * (1 + perpRank * 0.45) * (sparkplug > 0 ? 1.5 : 1)
+        26 *
+          this.getPigmentDamageMult() *
+          (1 + perpRank * 0.45 + this.skillRank('dynamo_alternator') * 0.15 + this.skillRank('relic_echo_capacitor') * 0.25) *
+          (sparkplug > 0 ? 1.5 : 1)
       );
       this.spawnShockwave(partner.x, partner.y, waveRadius, pigInfo.color, 6);
       this.spawnShockwave(partner.x, partner.y, waveRadius * 0.72, '#fde047', 3);
@@ -2329,6 +2524,16 @@ export class HarvaisGame {
     if (this.run.comboCount >= 10) {
       this.unlockAchievement('ach_combo_10');
     }
+    // Charge Resonance Meter whenever EITHER hero hits an enemy!
+    if (this.run.resonanceCharge < this.run.resonanceMaxCharge) {
+      this.run.resonanceCharge = Math.min(
+        this.run.resonanceMaxCharge,
+        this.run.resonanceCharge + 1
+      );
+      if (this.run.resonanceCharge >= this.run.resonanceMaxCharge) {
+        this.spawnFloat(hero.x, hero.y - 36, '⚡ RESONANCE READY!', '#fde047', 1.0, true);
+      }
+    }
     const speed = Math.max(impactSpeed, Math.hypot(hero.vx, hero.vy));
 
     // Apply extra knockback for Harv (heavy Iron-Steed feel!)
@@ -2412,10 +2617,10 @@ export class HarvaisGame {
       this.run.ricochetChargeStacks = 0;
     }
 
-    // Golden Gearbox economy scaling
+    // Golden Gearbox economy scaling (now scales with Mid-Run Gold Crowns!)
     const gearRank = this.skillRank('golden_gearbox');
-    if (gearRank > 0 && this.meta.cogs > 0) {
-      const pct = Math.min(1.2, Math.floor(this.meta.cogs / 5) * 0.01) * gearRank;
+    if (gearRank > 0 && this.run.gold > 0) {
+      const pct = Math.min(1.2, Math.floor(this.run.gold / 4) * 0.01) * gearRank;
       dmg *= 1 + pct;
     }
 
@@ -2658,6 +2863,14 @@ export class HarvaisGame {
           other.vy += pull.y * 520;
         }
       }
+    } else if (pigment === 'obsidian') {
+      // OBSIDIAN: Shatters 100% Armor & deals crushing heavy impact (+35% vs Bosses!)
+      enemy.armor = 0;
+      const crushDmg = Math.round(34 * potMult * (enemy.isBoss ? 1.35 : 1));
+      sfx.playExplosion();
+      this.addShake(9);
+      this.spawnShockwave(enemy.x, enemy.y, 115, '#e2e8f0', 5);
+      this.dealDamageToEnemy(enemy, crushDmg, '#f8fafc', true, overrideLabel ?? 'ARMOR SHATTER!');
     }
 
     // Chromatic Cascade skill: spreads triggered pigment to nearby foes!
@@ -2800,19 +3013,23 @@ export class HarvaisGame {
     this.spawnShockwave(enemy.x, enemy.y, enemy.radius * 2.8, enemy.isBoss ? '#fbbf24' : '#f87171', 4);
     this.spawnParticles(enemy.x, enemy.y, enemy.isBoss ? 38 : 18, '#fbbf24', 90, 320, 'shard');
 
-    // Aether-Cog reward (+ Imperial Mint Press!)
-    const cogMult =
-      1 +
-      getUpgradeLevel(this.meta, 'aether_magnet') * 0.15 +
-      (this.skillRank('relic_mint_press') > 0 ? 0.6 : 0);
+    // Dual Currency Rewards: Gold Crowns (mid-run) + Aether-Cogs (meta)!
+    const mintBonus = this.skillRank('relic_mint_press') > 0 ? 0.6 : 0;
+    const ledger = this.skillRank('relic_bounty_ledger');
+    const goldMult = 1 + mintBonus + (ledger > 0 ? 0.35 + (ledger - 1) * 0.25 : 0);
     const vampRank = this.skillRank('scrap_vampirism');
-    const cogs = Math.round(enemy.cogReward * cogMult) + vampRank * 3;
-    this.run.cogsEarnedThisRun += cogs;
-    this.meta.cogs += cogs;
+
+    const goldDrop = Math.round(enemy.cogReward * 1.45 * goldMult) + vampRank * 6;
+    const cogDrop = Math.round(enemy.cogReward * (1 + mintBonus));
+
+    this.run.gold += goldDrop;
+    this.run.goldEarnedThisRun += goldDrop;
+    this.run.cogsEarnedThisRun += cogDrop;
+    this.meta.cogs += cogDrop;
     saveMetaProgress(this.meta);
     this.checkCogAchievement();
 
-    this.spawnFloat(enemy.x, enemy.y + 10, `+${cogs} ⚙`, '#fcd34d', 0.9);
+    this.spawnFloat(enemy.x, enemy.y + 10, `+${goldDrop}🪙 +${cogDrop}⚙`, '#fcd34d', 0.85);
 
     // Aether Siphon & Imperial Mint Press heal
     if (vampRank > 0) {
@@ -3166,6 +3383,8 @@ export class HarvaisGame {
       tut.step = 2;
       this.run.selectedHero = 'harv';
       this.run.lockedHero = 'ais';
+      // Ensure Resonance Charge is full for Tutorial Step 3!
+      this.run.resonanceCharge = this.run.resonanceMaxCharge;
       // Gently align Harv & Ais for an unmistakable, gratifying billiard Resonance shot!
       const harv = this.getHero('harv');
       const ais = this.getHero('ais');
@@ -3204,7 +3423,7 @@ export class HarvaisGame {
   private enterStageClear(): void {
     if (this.run.phase === 'stage_clear') return;
     this.run.phase = 'stage_clear';
-    this.stageClearDelay = 0.95;
+    this.stageClearDelay = 0.6;
     sfx.playStageClear();
 
     if (this.run.tutorial.active) {
@@ -3221,59 +3440,79 @@ export class HarvaisGame {
       return;
     }
 
-    // Par-Turn speed bonus Cogs!
+    // Par-Turn speed bonus (Gold Crowns + Aether-Cogs)!
     const asc = getAscensionMultipliers(this.run.ascension);
     const par = Math.max(2, this.currentStage.parTurns - asc.parPenalty);
-    let bonusCogs = 12 + this.run.stageIndex * 4;
+    const underPar = this.run.turnNumber <= par;
+    let bonusCogs = 10 + this.run.actIndex * 6;
+    let bonusGold = 18 + this.run.actIndex * 8;
+    const isSecretBoss = this.run.currentNodeType === 'secret';
+
     if (this.run.currentNodeType === 'elite') {
       bonusCogs *= 2;
-    } else if (this.run.currentNodeType === 'secret') {
-      bonusCogs = Math.round(bonusCogs * 2.4) + 30;
+      bonusGold *= 2;
+    } else if (isSecretBoss) {
+      bonusCogs = Math.round(bonusCogs * 2.5) + 25;
+      bonusGold = Math.round(bonusGold * 2.2) + 35;
       this.run.hasChromaticKey = true;
+      this.pushToast('🔑', t(this.meta.language, 'secretClearedTitle'), t(this.meta.language, 'chromaticKeyToast'), '#e879f9', 5.2);
     }
-    if (this.run.turnNumber <= par) {
-      bonusCogs += 15;
+    if (underPar) {
+      bonusCogs += 10;
+      bonusGold += 16;
     }
 
-    if (this.run.currentNodeType === 'secret') {
-      this.showBanner(
-        t(this.meta.language, 'secretClearedTitle'),
-        t(this.meta.language, 'secretClearedSub', { cogs: bonusCogs })
-      );
-    } else if (this.run.turnNumber <= par) {
-      this.showBanner(
-        t(this.meta.language, 'arenaCleared'),
-        t(this.meta.language, 'underPar', { turns: this.run.turnNumber, par, cogs: bonusCogs })
-      );
-    } else {
-      this.showBanner(
-        t(this.meta.language, 'arenaCleared'),
-        t(this.meta.language, 'cogsEarned', { cogs: bonusCogs })
-      );
+    const ledger = this.skillRank('relic_bounty_ledger');
+    if (ledger > 0) {
+      bonusGold = Math.round(bonusGold * (1 + 0.35 + (ledger - 1) * 0.25));
     }
 
     if (
-      (this.run.currentNodeType === 'boss' || this.run.currentNodeType === 'secret') &&
+      (this.run.currentNodeType === 'boss' || isSecretBoss) &&
       !this.run.tookHpDamageThisBattle
     ) {
       this.unlockAchievement('ach_flawless_boss');
     }
 
+    this.run.gold += bonusGold;
+    this.run.goldEarnedThisRun += bonusGold;
     this.run.cogsEarnedThisRun += bonusCogs;
     this.meta.cogs += bonusCogs;
     saveMetaProgress(this.meta);
     this.checkCogAchievement();
 
-    // Post-battle healing (generous on Ascension 0, scales down on higher Ascensions)
-    const elixirBonus = getUpgradeLevel(this.meta, 'draught_flask') * 0.08;
-    const healAmount = Math.round(this.run.partyMaxHp * (asc.healRatio + elixirBonus));
-    this.healParty(healAmount);
+    // Initial post-combat healing is 0! Only Squire's Field-Kit relic heals after battle.
+    const medicRank = this.skillRank('relic_field_medic_kit');
+    if (medicRank > 0) {
+      this.healParty(12 + (medicRank - 1) * 8);
+    }
+
+    // Show clean Stage Clear Summary card so notifications & achievements are never cut short!
+    this.run.stageClearSummary = {
+      goldGained: bonusGold,
+      cogsGained: bonusCogs,
+      underPar,
+      turns: this.run.turnNumber,
+      par,
+      isSecretBoss,
+    };
     this.emitUI();
   }
 
+  public proceedFromStageClear(): void {
+    if (this.run.phase !== 'stage_clear') return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.stageClearSummary = null;
+    this.openPostBattleRewards();
+  }
+
   private openPostBattleRewards(): void {
+    // CRITICAL FIX: Immediately leave 'stage_clear' phase so update() NEVER re-triggers cutscenes/rewards!
+    this.run.phase = 'aim';
+    this.run.stageClearSummary = null;
+
     if (this.run.tutorial.active) {
-      // Tutorial stays on completion modal handled in UI overlay
       this.emitUI();
       return;
     }
@@ -3292,21 +3531,19 @@ export class HarvaisGame {
       this.run.currentNodeType === 'boss' &&
       this.run.actIndex === 2 &&
       this.run.worldMode === 'hell' &&
-      !this.meta.hellAct4Unlocked &&
-      !this.run.hasChromaticKey
+      !this.meta.hellAct4Unlocked
     ) {
       this.meta.hellAct4Unlocked = true;
       saveMetaProgress(this.meta);
       this.triggerVictory(false, false);
       return;
     }
-    // If Act III Boss defeated WITHOUT Chromatic Key / Cycle III -> Standard Victory!
+    // If Act III Boss defeated WITHOUT Chromatic Key (or before 1st victory) -> Standard Victory!
     if (
       this.run.currentNodeType === 'boss' &&
       this.run.actIndex === 2 &&
       this.run.worldMode === 'realm' &&
-      !this.run.hasChromaticKey &&
-      this.meta.victories < 2
+      (!this.run.hasChromaticKey || this.meta.victories < 1)
     ) {
       this.triggerVictory(false, false);
       return;
@@ -3423,6 +3660,15 @@ export class HarvaisGame {
       t.vy *= Math.pow(0.92, dt * 60);
     }
     this.floatingTexts = this.floatingTexts.filter((t) => t.life > 0);
+
+    if (this.toasts.length > 0) {
+      const prevLen = this.toasts.length;
+      for (const toast of this.toasts) toast.life -= dt;
+      this.toasts = this.toasts.filter((toast) => toast.life > 0);
+      if (this.toasts.length !== prevLen) {
+        this.emitUI();
+      }
+    }
   }
 
   private findNearestEnemy(x: number, y: number, excludeId?: string): EnemyEntity | null {
@@ -3478,7 +3724,12 @@ export class HarvaisGame {
       selectedHeroId: this.run.selectedHero,
       lockedHeroId: this.run.lockedHero,
       tagTeamReady: this.run.tagTeamReady,
-      resonanceLabel: t(this.meta.language, 'resonanceCanvas'),
+      resonanceCharge: this.run.resonanceCharge,
+      resonanceMaxCharge: this.run.resonanceMaxCharge,
+      resonanceLabel:
+        this.run.resonanceCharge >= this.run.resonanceMaxCharge
+          ? t(this.meta.language, 'resonanceCanvas')
+          : `${this.run.resonanceCharge}/${this.run.resonanceMaxCharge} CHARGE`,
       restingLabel: t(this.meta.language, 'restingBadge'),
       enemies: this.enemies,
       afterimages: this.afterimages,

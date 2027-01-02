@@ -246,6 +246,7 @@ class SoundEngine {
       amber: 560,
       viridian: 340,
       violet: 480,
+      obsidian: 260,
     };
     const f = pitchMap[pigment];
     this.playTone(f * 1.4, f * 0.7, 0.11, 'sine', 0.065);

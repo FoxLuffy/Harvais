@@ -1,5 +1,5 @@
 import { ARENA_BOUNDS, clamp, dist, norm } from '../engine/physics';
-import { ENGINE_MOD_CATALOG, getAscensionMultipliers, getUpgradeLevel } from './meta';
+import { ENGINE_MOD_CATALOG, getAscensionMultipliers } from './meta';
 import type {
   EliteAffix,
   EnemyArchetype,
@@ -18,8 +18,6 @@ export function nextEntityId(prefix: string): string {
 
 export function createHeroes(meta: MetaProgress): { harv: HeroEntity; ais: HeroEntity } {
   const mod = ENGINE_MOD_CATALOG[meta.selectedEngineMod] ?? ENGINE_MOD_CATALOG.siege_v2;
-  const dmgRank = getUpgradeLevel(meta, 'piston_tuning');
-  const baseDmgMult = 1 + dmgRank * 0.1;
 
   const harv: HeroEntity = {
     id: 'hero_harv',
@@ -42,7 +40,7 @@ export function createHeroes(meta: MetaProgress): { harv: HeroEntity; ais: HeroE
     laserCooldown: 0,
     angle: -Math.PI / 2,
     baseSpeed: 1220 * mod.speedMult,
-    baseDamage: Math.round(24 * baseDmgMult),
+    baseDamage: 24,
     activePigment: meta.selectedStartingPigment,
     coatedPigment: null,
     coatedTurns: 0,
@@ -74,7 +72,7 @@ export function createHeroes(meta: MetaProgress): { harv: HeroEntity; ais: HeroE
     laserCooldown: 0,
     angle: -Math.PI / 2,
     baseSpeed: 1460,
-    baseDamage: Math.round(17 * baseDmgMult),
+    baseDamage: 17,
     activePigment: meta.selectedStartingPigment,
     coatedPigment: null,
     coatedTurns: 0,
