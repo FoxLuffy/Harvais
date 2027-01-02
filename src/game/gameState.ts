@@ -234,6 +234,7 @@ export class HarvaisGame {
         active: false,
         step: 0,
         stepCompleted: false,
+        coachHidden: false,
         inspectedEnemy: false,
         resonanceDone: false,
         pigmentDone: false,
@@ -593,6 +594,15 @@ export class HarvaisGame {
     this.openStory(CHARACTER_TUTORIALS[who]);
   }
 
+  public setTutorialCoachHidden(hidden: boolean): void {
+    if (!this.run.tutorial.active) return;
+    if (Boolean(this.run.tutorial.coachHidden) === hidden) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run.tutorial.coachHidden = hidden;
+    this.emitUI();
+  }
+
   public skipInteractiveTutorial(): void {
     sfx.unlock();
     sfx.playUiClick();
@@ -781,6 +791,7 @@ export class HarvaisGame {
       active: true,
       step: 0,
       stepCompleted: false,
+      coachHidden: false,
       inspectedEnemy: false,
       resonanceDone: false,
       pigmentDone: false,
@@ -2074,8 +2085,13 @@ export class HarvaisGame {
       const pullDist = Math.hypot(pullDx, pullDy);
 
       if (pullDist > 16) {
+        const wasAiming = this.aimActive;
         this.aimActive = true;
         this.run.inspectedEnemyId = null;
+        if (!wasAiming && this.run.tutorial.active && !this.run.tutorial.coachHidden) {
+          this.run.tutorial.coachHidden = true;
+          this.emitUI();
+        }
         const maxPull = 145;
         this.aimPullRatio = clamp((pullDist - 12) / (maxPull - 12), 0.14, 1);
         const dir = norm({ x: pullDx, y: pullDy });
@@ -4166,11 +4182,13 @@ export class HarvaisGame {
     if (tut.step === 0) {
       // Harv just fired -> Move to Step 1 (Mandatory Switch to Ais + Pigments)
       tut.step = 1;
+      tut.coachHidden = false;
       this.run.selectedHero = 'ais';
       this.run.lockedHero = 'harv';
     } else if (tut.step === 1) {
       // Ais just fired -> Move to Step 2 (Resonance Combo!)
       tut.step = 2;
+      tut.coachHidden = false;
       this.run.selectedHero = 'harv';
       this.run.lockedHero = 'ais';
       // Ensure Resonance Charge is full for Tutorial Step 3!
@@ -4198,8 +4216,10 @@ export class HarvaisGame {
       // Move to Step 3 once Resonance triggered (or after 1 retry attempt)
       if (tut.resonanceDone || this.run.turnNumber >= 5) {
         tut.step = 3;
+        tut.coachHidden = false;
       } else {
         // Keep Harv aligned to try Resonance again cleanly
+        tut.coachHidden = false;
         this.run.selectedHero = 'harv';
         this.run.lockedHero = 'ais';
       }
@@ -4219,6 +4239,7 @@ export class HarvaisGame {
     if (this.run.tutorial.active) {
       // Transition to Tutorial Step 5/5: Practice bouncing through an open Exit Gate (with miss penalty)!
       this.run.tutorial.step = 4;
+      this.run.tutorial.coachHidden = false;
       this.run.phase = 'exit_select';
       this.run.lockedHero = null;
       this.exitLaunchInFlight = false;

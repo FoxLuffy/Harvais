@@ -1273,17 +1273,18 @@ export class UIOverlay {
       `;
     }
 
-    // Tutorial Coaching Card (when tutorial is active & not finished & no enemy inspected)
+    // Tutorial Coaching Card (tappable to hide so full arena is unobstructed!)
+    const tutStepNum = Math.min(4, run.tutorial.step) + 1;
     let tutorialHtml = '';
-    if (run.tutorial.active && !run.tutorial.stepCompleted && !inspected) {
-      const stepNum = Math.min(4, run.tutorial.step) + 1;
+    if (run.tutorial.active && !run.tutorial.stepCompleted && !inspected && !run.tutorial.coachHidden) {
       tutorialHtml = `
-        <div class="tutorial-coach">
+        <button class="tutorial-coach" id="btn-tut-coach" type="button">
           <div class="tutorial-coach-head">
-            <span class="tutorial-coach-title">🎯 ${t(lang, `tutStep${stepNum}Title`)}</span>
+            <span class="tutorial-coach-title">🎯 ${t(lang, `tutStep${tutStepNum}Title`)}</span>
+            <span class="tutorial-coach-close">${t(lang, 'tutTapToHide')}</span>
           </div>
-          <div class="tutorial-coach-desc">${t(lang, `tutStep${stepNum}Desc`)}</div>
-        </div>
+          <div class="tutorial-coach-desc">${t(lang, `tutStep${tutStepNum}Desc`)}</div>
+        </button>
       `;
     }
 
@@ -1395,12 +1396,14 @@ export class UIOverlay {
             }</span>
           </div>
           <div class="hud-actions">
-            <span class="mini-btn cog-pill">🪙 ${run.gold}</span>
-            <span class="mini-btn" style="color:#cbd5e1;">⚙ ${meta.cogs}</span>
             ${
               run.tutorial.active
-                ? `<button class="mini-btn" id="btn-skip-tut" style="border-color:#fbbf24;color:#fde08d;">${t(lang, 'tutSkipBtn')}</button><button class="mini-btn" id="btn-exit-tut">✕</button>`
-                : `<button class="mini-btn" id="btn-map">🗺️</button><button class="mini-btn" id="btn-mid-ach">🏆</button><button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
+                ? `${
+                    run.tutorial.coachHidden && !run.tutorial.stepCompleted
+                      ? `<button class="mini-btn" id="btn-show-tut-tip" style="border-color:#38bdf8;color:#bae6fd;">${t(lang, 'tutShowTipBtn', { step: tutStepNum })}</button>`
+                      : ''
+                  }<button class="mini-btn" id="btn-skip-tut" style="border-color:#fbbf24;color:#fde08d;">${t(lang, 'tutSkipBtn')}</button><button class="mini-btn" id="btn-exit-tut">✕</button>`
+                : `<span class="mini-btn cog-pill">🪙 ${run.gold}</span><span class="mini-btn" style="color:#cbd5e1;">⚙ ${meta.cogs}</span><button class="mini-btn" id="btn-map">🗺️</button><button class="mini-btn" id="btn-mid-ach">🏆</button><button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
             }
             <button class="mini-btn" id="btn-settings">⚙️</button>
           </div>
@@ -1443,6 +1446,13 @@ export class UIOverlay {
       btn.addEventListener('click', () => {
         this.game.setLilStance(btn.dataset.lilStance as LilStance);
       });
+    });
+    this.root.querySelector('#btn-tut-coach')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.setTutorialCoachHidden(true);
+    });
+    this.root.querySelector('#btn-show-tut-tip')?.addEventListener('click', () => {
+      this.game.setTutorialCoachHidden(false);
     });
     this.root.querySelector('#btn-skip-tut')?.addEventListener('click', () => {
       this.game.skipInteractiveTutorial();

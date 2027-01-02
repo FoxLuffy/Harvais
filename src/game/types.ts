@@ -529,8 +529,9 @@ export interface StorySequence {
 
 export interface TutorialState {
   active: boolean;
-  step: number; // 0..3
+  step: number; // 0..4
   stepCompleted: boolean;
+  coachHidden?: boolean;
   inspectedEnemy: boolean;
   resonanceDone: boolean;
   pigmentDone: boolean;

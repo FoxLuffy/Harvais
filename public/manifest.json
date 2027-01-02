@@ -4,7 +4,7 @@
   "description": "A turn-based tech-ieval slingshot roguelike by Atelier Bungle, starring Harv the Piston Paladin and Ais the Chromamancer.",
   "start_url": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#120f17",
   "theme_color": "#1c1624",
   "icons": [

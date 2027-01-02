@@ -122,6 +122,8 @@ const EN: Dict = {
   tutStep4Desc: 'Tap any enemy to inspect its red danger telegraph, then wipe out the remaining dummies to unlock the Exit Gate!',
   tutStep5Title: 'STEP 5/5 — EXIT GATES & MISS PENALTY',
   tutStep5Desc: 'After every win, slingshot into an open TOP EXIT GATE to travel the World Map! Careful: stopping short and missing the gate deals HP damage (-5 HP here, more in real runs)!',
+  tutTapToHide: 'Tap to close ✕',
+  tutShowTipBtn: '🎯 Tip {step}/5',
   tutLockedToast: 'Mandatory Switch! {hero} acts this turn.',
   relayFloat: 'RELAY BOOST!',
 
@@ -443,6 +445,8 @@ const NL: Dict = {
   tutStep4Desc: 'Tik op een vijand om zijn rode aanvalszone te inspecteren en schakel daarna alle overgebleven poppen uit om de Uitgangspoort te openen!',
   tutStep5Title: 'STAP 5/5 — UITGANGSPOORTEN & MISSER-STRAF',
   tutStep5Desc: 'Schiet na elk gevecht door een open UITGANGSPOORT bovenaan om verder te reizen! Pas op: haal je de poort niet, dan krijg je HP-schade (-5 HP hier, meer in echte runs)!',
+  tutTapToHide: 'Tik om te sluiten ✕',
+  tutShowTipBtn: '🎯 Tip {step}/5',
   tutLockedToast: 'Verplicht wisselen! {hero} is nu aan zet.',
   relayFloat: 'ESTAFETTE-BOOST!',
 
