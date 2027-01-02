@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx';
+import { monetization } from '../services/monetization';
 import {
   ARENA_BOUNDS,
   CANVAS_HEIGHT,
@@ -240,6 +241,9 @@ export class HarvaisGame {
       worldMode: this.meta.selectedWorldMode ?? 'realm',
       tookHpDamageThisBattle: false,
       resonanceCountThisBattle: 0,
+      reviveUsedThisRun: false,
+      adDraftRerollUsedThisDraft: false,
+      adDoubleCogsClaimed: false,
       stageClearSummary: null,
       pendingPostStoryAction: null,
     };
@@ -339,6 +343,7 @@ export class HarvaisGame {
     sfx.unlock();
     sfx.playDefeat();
     resetAllStoredProgress();
+    monetization.resetLocalTestPurchase();
     this.meta = createDefaultMeta();
     sfx.setMuted(false);
     this.savedRunPreview = null;
@@ -1181,9 +1186,71 @@ export class HarvaisGame {
     sfx.unlock();
     sfx.playStageClear();
     this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, true);
+    this.run.adDraftRerollUsedThisDraft = false;
     this.run.pendingPostDraftExit = true;
     this.run.screen = 'draft';
     this.emitUI();
+  }
+
+  public async adRerollDraft(): Promise<void> {
+    if (this.run.adDraftRerollUsedThisDraft || this.run.screen !== 'draft') return;
+    sfx.unlock();
+    const ok = await monetization.showRewardedAd(t(this.meta.language, 'adRerollLabel'));
+    if (!ok) return;
+    this.run.adDraftRerollUsedThisDraft = true;
+    sfx.playStageClear();
+    const highRarity =
+      this.run.currentNodeType === 'boss' ||
+      this.run.currentNodeType === 'elite' ||
+      this.run.currentNodeType === 'secret' ||
+      this.run.currentNodeType === 'treasure';
+    this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, highRarity);
+    this.emitUI();
+  }
+
+  public async adReviveParty(): Promise<void> {
+    if (this.run.reviveUsedThisRun || this.run.screen !== 'defeat') return;
+    sfx.unlock();
+    const ok = await monetization.showRewardedAd(t(this.meta.language, 'adReviveLabel'));
+    if (!ok) return;
+    this.run.reviveUsedThisRun = true;
+    this.run.screen = 'playing';
+    this.run.phase = 'aim';
+    this.run.partyHp = Math.max(25, Math.round(this.run.partyMaxHp * 0.45));
+    this.run.partyShield += 15;
+    this.run.endReason = undefined;
+    sfx.playStageClear();
+    this.spawnShockwave(270, 520, 260, '#4ade80', 6);
+    this.pushToast('⚡', t(this.meta.language, 'adReviveSuccess'), undefined, '#4ade80', 3.5);
+    this.persistActiveRun();
+    this.emitUI();
+  }
+
+  public async adDoubleEndCogs(): Promise<void> {
+    if (this.run.adDoubleCogsClaimed || this.run.cogsEarnedThisRun <= 0) return;
+    sfx.unlock();
+    const ok = await monetization.showRewardedAd(t(this.meta.language, 'adDoubleCogsLabel'));
+    if (!ok) return;
+    this.run.adDoubleCogsClaimed = true;
+    const bonus = this.run.cogsEarnedThisRun;
+    this.run.cogsEarnedThisRun += bonus;
+    this.meta.cogs += bonus;
+    saveMetaProgress(this.meta);
+    this.checkCogAchievement();
+    sfx.playStageClear();
+    this.pushToast('⚙', `+${bonus} ${t(this.meta.language, 'cogsLabel')}!`, undefined, '#fde047', 4.0);
+    this.emitUI();
+  }
+
+  public async startNewRunAfterEnd(): Promise<void> {
+    // Natural-break Interstitial ONLY after completing/ending a run (skipped automatically if Ad-Free!)
+    await monetization.showInterstitial(t(this.meta.language, 'adInterstitialLabel'));
+    this.startNewRun();
+  }
+
+  public async returnToTitleAfterEnd(): Promise<void> {
+    await monetization.showInterstitial(t(this.meta.language, 'adInterstitialLabel'));
+    this.openScreen('title');
   }
 
   public rerollDraft(): void {
@@ -3554,6 +3621,7 @@ export class HarvaisGame {
       this.run.currentNodeType === 'elite' ||
       this.run.currentNodeType === 'secret';
     this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, highRarity);
+    this.run.adDraftRerollUsedThisDraft = false;
     this.run.pendingPostDraftExit = true;
     this.run.screen = 'draft';
     this.persistActiveRun();
@@ -3620,6 +3688,7 @@ export class HarvaisGame {
     this.savedRunPreview = null;
     this.run.screen = 'defeat';
     this.run.endReason = reason;
+    this.run.adDoubleCogsClaimed = false;
     saveMetaProgress(this.meta);
     this.emitUI();
   }

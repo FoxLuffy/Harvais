@@ -557,6 +557,9 @@ export interface RunState {
   worldMode: WorldMode;
   tookHpDamageThisBattle: boolean;
   resonanceCountThisBattle: number;
+  reviveUsedThisRun: boolean;
+  adDraftRerollUsedThisDraft: boolean;
+  adDoubleCogsClaimed: boolean;
   stageClearSummary: {
     goldGained: number;
     cogsGained: number;

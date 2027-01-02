@@ -22,6 +22,7 @@ import { getSkillById, getSkillUpgradePreview, SKILL_POOL } from '../game/skills
 import { getPrologueForVictories, getVictoryEpilogue } from '../game/story';
 import type { EngineModId, Language, PigmentType, SkillDef } from '../game/types';
 import { getMapNode, NODE_META } from '../game/worldMap';
+import { monetization, type SimulatedAdPrompt } from '../services/monetization';
 
 export class UIOverlay {
   private root: HTMLElement;
@@ -29,6 +30,10 @@ export class UIOverlay {
   private forgeTab: 'forge' | 'palette' = 'forge';
   private showDeckModal = false;
   private showSettingsModal = false;
+  private showRemoveAdsModal = false;
+  private activeSimAd: SimulatedAdPrompt | null = null;
+  private simAdCountdown = 0;
+  private simAdInterval: number | null = null;
   private confirmAbandon = false;
   private confirmReset = false;
 
@@ -36,6 +41,33 @@ export class UIOverlay {
     this.root = root;
     this.game = game;
     this.game.subscribe(() => this.render());
+    monetization.onAdFreeChange(() => this.render());
+    monetization.setSimulatedAdHandler((prompt) => this.handleSimulatedAd(prompt));
+    this.render();
+  }
+
+  private handleSimulatedAd(prompt: SimulatedAdPrompt | null): void {
+    if (this.simAdInterval !== null) {
+      window.clearInterval(this.simAdInterval);
+      this.simAdInterval = null;
+    }
+    this.activeSimAd = prompt;
+    if (prompt) {
+      this.simAdCountdown = prompt.seconds;
+      this.simAdInterval = window.setInterval(() => {
+        this.simAdCountdown--;
+        if (this.simAdCountdown <= 0) {
+          if (this.simAdInterval !== null) {
+            window.clearInterval(this.simAdInterval);
+            this.simAdInterval = null;
+          }
+          const done = this.activeSimAd;
+          this.activeSimAd = null;
+          done?.resolve(true);
+        }
+        this.render();
+      }, 1000);
+    }
     this.render();
   }
 
@@ -97,12 +129,120 @@ export class UIOverlay {
     if (this.showSettingsModal) {
       this.appendSettingsModal();
     }
+    if (this.showRemoveAdsModal) {
+      this.appendRemoveAdsModal();
+    }
     if (this.game.run.activeStory) {
       this.appendStoryOverlay();
+    }
+    if (this.activeSimAd) {
+      this.appendSimulatedAdOverlay();
     }
     if (this.game.toasts.length > 0) {
       this.appendToastsOverlay();
     }
+  }
+
+  private appendSimulatedAdOverlay(): void {
+    const sim = this.activeSimAd;
+    if (!sim) return;
+    const lang = this.lang();
+    const box = document.createElement('div');
+    box.className = 'modal-screen translucent';
+    box.style.zIndex = '50';
+    box.style.justifyContent = 'center';
+    box.style.textAlign = 'center';
+    box.innerHTML = `
+      <div class="slate-box" style="border-color:#fde047;padding:20px 16px;">
+        <div class="title-kicker">📺 ${t(lang, 'simAdTitle')}</div>
+        <h3 style="font-size:18px;margin:8px 0;">${sim.label}</h3>
+        <div style="font-size:32px;font-weight:900;color:#fde047;margin:12px 0;">
+          ${Math.max(1, this.simAdCountdown)}s
+        </div>
+        <p style="font-size:11.5px;color:#cbd5e1;">${t(lang, 'simAdWait', { sec: Math.max(1, this.simAdCountdown) })}</p>
+        ${
+          sim.kind === 'rewarded'
+            ? `<button class="mini-btn" id="btn-sim-cancel" style="margin-top:14px;border-color:#ef4444;color:#fca5a5;">✕ ${t(lang, 'simAdCancel')}</button>`
+            : ''
+        }
+      </div>
+    `;
+    this.root.appendChild(box);
+    box.querySelector('#btn-sim-cancel')?.addEventListener('click', () => {
+      if (this.simAdInterval !== null) {
+        window.clearInterval(this.simAdInterval);
+        this.simAdInterval = null;
+      }
+      const cur = this.activeSimAd;
+      this.activeSimAd = null;
+      cur?.resolve(false);
+    });
+  }
+
+  private appendRemoveAdsModal(): void {
+    const lang = this.lang();
+    const adFree = monetization.isAdFree();
+    const price = monetization.getRemoveAdsPrice();
+    const isTest = !monetization.isRealBillingConfigured();
+
+    const modal = document.createElement('div');
+    modal.className = 'modal-screen translucent';
+    modal.style.zIndex = '28';
+    modal.innerHTML = `
+      <div class="hud-row">
+        <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:15px;">👑 ${t(lang, 'removeAdsTitle')}</span>
+        <button class="mini-btn" id="btn-close-ads">✕ ${t(lang, 'close')}</button>
+      </div>
+
+      <div class="slate-box" style="border-color:#fbbf24;text-align:center;padding:16px 14px;">
+        <div style="font-size:40px;">👑</div>
+        <h3 style="font-size:16px;margin:6px 0;">${t(lang, 'removeAdsPitch')}</h3>
+        <div style="text-align:left;margin-top:10px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:#f1f5f9;">
+          <div>✓ ${t(lang, 'removeAdsPerk1')}</div>
+          <div>✓ ${t(lang, 'removeAdsPerk2')}</div>
+          <div>✓ ${t(lang, 'removeAdsPerk3')}</div>
+        </div>
+        ${
+          isTest
+            ? `<p style="margin-top:10px;font-size:10px;color:#93c5fd;">ℹ ${t(lang, 'purchaseTestNote')}</p>`
+            : ''
+        }
+      </div>
+
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:9px;">
+        ${
+          adFree
+            ? `<button class="secondary-cta" disabled style="border-color:#34d399;color:#86efac;">✓ ${t(lang, 'adFreeOwnedBadge')}</button>`
+            : `<button class="primary-cta" id="btn-buy-adfree">👑 ${t(lang, 'buyRemoveAdsBtn', { price })}</button>`
+        }
+        <button class="secondary-cta" id="btn-restore-iap">↺ ${t(lang, 'restorePurchasesBtn')}</button>
+      </div>
+    `;
+    this.root.appendChild(modal);
+
+    modal.querySelector('#btn-close-ads')?.addEventListener('click', () => {
+      sfx.playUiClick();
+      this.showRemoveAdsModal = false;
+      this.render();
+    });
+    modal.querySelector('#btn-buy-adfree')?.addEventListener('click', async () => {
+      const res = await monetization.purchaseRemoveAds();
+      if (res.success) {
+        sfx.playVictory();
+        this.showRemoveAdsModal = false;
+        this.game.pushToast('👑', t(lang, 'purchaseSuccess'), undefined, '#fde047', 4.5);
+      }
+    });
+    modal.querySelector('#btn-restore-iap')?.addEventListener('click', async () => {
+      const res = await monetization.restorePurchases();
+      if (res.restored) {
+        sfx.playStageClear();
+        this.showRemoveAdsModal = false;
+        this.game.pushToast('👑', t(lang, 'restoreSuccess'), undefined, '#4ade80', 4.0);
+      } else {
+        this.game.pushToast('ℹ', t(lang, 'restoreNone'), undefined, '#94a3b8', 3.5);
+      }
+    });
   }
 
   private appendToastsOverlay(): void {
@@ -175,8 +315,13 @@ export class UIOverlay {
         <div class="hud-row">
           <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
           <div class="hud-actions">
+            <button class="mini-btn" id="btn-remove-ads" style="${
+              monetization.isAdFree()
+                ? 'border-color:#34d399;color:#86efac;'
+                : 'border-color:#fbbf24;color:#fde08d;'
+            }">${monetization.isAdFree() ? t(lang, 'adFreeOwnedBadge') : `👑 ${t(lang, 'removeAdsBtn')}`}</button>
             <button class="mini-btn" id="btn-achievements">🏆 ${meta.achievements.length}/${ACHIEVEMENTS.length}</button>
-            <button class="mini-btn" id="btn-prologue">📜 ${t(lang, 'storyPrologueBtn')}</button>
+            <button class="mini-btn" id="btn-prologue">📜</button>
             <button class="mini-btn" id="btn-settings">⚙️</button>
           </div>
         </div>
@@ -270,6 +415,12 @@ export class UIOverlay {
         this.game.abandonSavedRun();
       }
     });
+    this.root.querySelector('#btn-remove-ads')?.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.playUiClick();
+      this.showRemoveAdsModal = true;
+      this.render();
+    });
     this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
       this.game.openAchievements()
     );
@@ -351,6 +502,16 @@ export class UIOverlay {
         </button>
       </div>
 
+      <div class="shop-item">
+        <div class="shop-info">
+          <div class="s-name">👑 ${t(lang, 'removeAdsTitle')}</div>
+          <div class="s-desc">${monetization.isAdFree() ? t(lang, 'adFreeOwnedBadge') : t(lang, 'removeAdsPerk1')}</div>
+        </div>
+        <button class="buy-btn ${monetization.isAdFree() ? 'equipped' : ''}" id="btn-settings-adfree">
+          ${monetization.isAdFree() ? '✓' : monetization.getRemoveAdsPrice()}
+        </button>
+      </div>
+
       <div class="slate-box" style="border-color:rgba(239,68,68,0.55);background:rgba(69,10,10,0.35);">
         <h3 style="color:#fca5a5;">⚠️ ${t(lang, 'dangerZone')}</h3>
         <p style="margin-bottom:8px;">${t(lang, 'resetProgressDesc')}</p>
@@ -384,6 +545,12 @@ export class UIOverlay {
     });
     wrapper.querySelector('#toggle-story')?.addEventListener('click', () => {
       this.game.toggleShowStory();
+    });
+    wrapper.querySelector('#btn-settings-adfree')?.addEventListener('click', () => {
+      sfx.playUiClick();
+      this.showSettingsModal = false;
+      this.showRemoveAdsModal = true;
+      this.render();
     });
     wrapper.querySelector('#btn-reset-all')?.addEventListener('click', () => {
       if (!this.confirmReset) {
@@ -1051,6 +1218,12 @@ export class UIOverlay {
     this.root.querySelector('#btn-ais')?.addEventListener('click', () =>
       this.game.selectHero('ais')
     );
+    this.root.querySelector('#btn-remove-ads')?.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.playUiClick();
+      this.showRemoveAdsModal = true;
+      this.render();
+    });
     this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
       this.game.openAchievements()
     );
@@ -1542,11 +1715,20 @@ export class UIOverlay {
           ${cardsHtml}
         </div>
 
-        ${
-          run.rerollsLeft > 0
-            ? `<button class="secondary-cta" id="btn-reroll">🎲 ${t(lang, 'rerollDraft', { left: run.rerollsLeft })}</button>`
-            : ''
-        }
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${
+            run.rerollsLeft > 0
+              ? `<button class="secondary-cta" id="btn-reroll">🎲 ${t(lang, 'rerollDraft', { left: run.rerollsLeft })}</button>`
+              : ''
+          }
+          ${
+            !run.adDraftRerollUsedThisDraft
+              ? `<button class="tutorial-cta" id="btn-ad-reroll">${
+                  monetization.isAdFree() ? t(lang, 'adFreeRerollBtn') : t(lang, 'adRerollBtn')
+                }</button>`
+              : ''
+          }
+        </div>
       </div>
     `;
 
@@ -1559,6 +1741,9 @@ export class UIOverlay {
     this.root.querySelector('#btn-reroll')?.addEventListener('click', () =>
       this.game.rerollDraft()
     );
+    this.root.querySelector('#btn-ad-reroll')?.addEventListener('click', () => {
+      void this.game.adRerollDraft();
+    });
   }
 
   // =========================================================
@@ -1627,7 +1812,25 @@ export class UIOverlay {
           <p style="color:#fcd34d;margin-top:4px;font-weight:800;">${t(lang, 'cogsBanked', { run: run.cogsEarnedThisRun, total: meta.cogs })}</p>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:9px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${
+            !victory && !run.reviveUsedThisRun
+              ? `<button class="tutorial-cta" id="btn-ad-revive" style="border-color:#4ade80;color:#bbf7d0;">${
+                  monetization.isAdFree() ? t(lang, 'adFreeReviveBtn') : t(lang, 'adReviveBtn')
+                }</button>`
+              : ''
+          }
+          ${
+            run.cogsEarnedThisRun > 0 && !run.adDoubleCogsClaimed
+              ? `<button class="secondary-cta" id="btn-ad-double" style="border-color:#fde047;color:#fef08a;">${
+                  monetization.isAdFree()
+                    ? t(lang, 'adFreeDoubleCogsBtn', { bonus: run.cogsEarnedThisRun })
+                    : t(lang, 'adDoubleCogsBtn', { bonus: run.cogsEarnedThisRun })
+                }</button>`
+              : run.adDoubleCogsClaimed
+              ? `<div style="font-size:11.5px;font-weight:800;color:#4ade80;">${t(lang, 'adCogsDoubledBadge')}</div>`
+              : ''
+          }
           <button class="primary-cta" id="btn-again">⚔ ${t(lang, 'rideAgain')}</button>
           <button class="secondary-cta" id="btn-forge">⚒ ${t(lang, 'visitForge')} (⚙ ${meta.cogs})</button>
           <button class="mini-btn" id="btn-title" style="justify-content:center;padding:9px;">${t(lang, 'returnTitle')}</button>
@@ -1635,12 +1838,20 @@ export class UIOverlay {
       </div>
     `;
 
-    this.root.querySelector('#btn-again')?.addEventListener('click', () => this.game.startNewRun());
+    this.root.querySelector('#btn-ad-revive')?.addEventListener('click', () => {
+      void this.game.adReviveParty();
+    });
+    this.root.querySelector('#btn-ad-double')?.addEventListener('click', () => {
+      void this.game.adDoubleEndCogs();
+    });
+    this.root.querySelector('#btn-again')?.addEventListener('click', () => {
+      void this.game.startNewRunAfterEnd();
+    });
     this.root.querySelector('#btn-forge')?.addEventListener('click', () =>
       this.game.openScreen('forge')
     );
-    this.root.querySelector('#btn-title')?.addEventListener('click', () =>
-      this.game.openScreen('title')
-    );
+    this.root.querySelector('#btn-title')?.addEventListener('click', () => {
+      void this.game.returnToTitleAfterEnd();
+    });
   }
 }
