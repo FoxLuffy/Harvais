@@ -1,6 +1,7 @@
 import type { EngineModId, MetaProgress, MetaUpgradeDef, PigmentType } from './types';
 
 const STORAGE_KEY = 'harvais_meta_v1';
+const ACTIVE_RUN_KEY = 'harvais_active_run_v1';
 
 export const PIGMENT_CATALOG: Record<
   PigmentType,
@@ -203,6 +204,9 @@ export function createDefaultMeta(): MetaProgress {
     language: 'en',
     showStory: true,
     tutorialCompleted: false,
+    trueVictories: 0,
+    secretBossesDefeated: [],
+    discoveredBiomes: ['turnpike'],
   };
 }
 
@@ -223,6 +227,11 @@ export function loadMetaProgress(): MetaProgress {
         ? parsed.unlockedEngineMods
         : def.unlockedEngineMods,
       unlockedRelics: Array.isArray(parsed.unlockedRelics) ? parsed.unlockedRelics : [],
+      secretBossesDefeated: Array.isArray(parsed.secretBossesDefeated) ? parsed.secretBossesDefeated : [],
+      discoveredBiomes:
+        Array.isArray(parsed.discoveredBiomes) && parsed.discoveredBiomes.length > 0
+          ? parsed.discoveredBiomes
+          : ['turnpike'],
     };
   } catch {
     return createDefaultMeta();
@@ -234,6 +243,45 @@ export function saveMetaProgress(meta: MetaProgress): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
   } catch {
     // Ignore storage quota errors in restricted environments
+  }
+}
+
+export function saveActiveRunSnapshot(snapshot: import('./types').SavedRunSnapshot): void {
+  try {
+    localStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function loadActiveRunSnapshot(): import('./types').SavedRunSnapshot | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_RUN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as import('./types').SavedRunSnapshot;
+    if (!parsed || parsed.version !== 1 || !parsed.run || !Array.isArray(parsed.heroes)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveRunSnapshot(): void {
+  try {
+    localStorage.removeItem(ACTIVE_RUN_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+export function resetAllStoredProgress(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(ACTIVE_RUN_KEY);
+  } catch {
+    // Ignore
   }
 }
 

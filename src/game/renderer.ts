@@ -307,6 +307,12 @@ export class ArenaRenderer {
     } else if (biome === 'bazaar') {
       outerGrad.addColorStop(0, '#101528');
       outerGrad.addColorStop(1, '#0b0e1c');
+    } else if (biome === 'foundry') {
+      outerGrad.addColorStop(0, '#24120b');
+      outerGrad.addColorStop(1, '#140905');
+    } else if (biome === 'scriptorium') {
+      outerGrad.addColorStop(0, '#130b26');
+      outerGrad.addColorStop(1, '#080514');
     } else {
       outerGrad.addColorStop(0, '#1c1014');
       outerGrad.addColorStop(1, '#110a0d');
@@ -388,6 +394,80 @@ export class ArenaRenderer {
       ctx.beginPath();
       ctx.arc(270, 464, 82, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (biome === 'foundry') {
+      // NEW BIOME: The Sunken Foundry (molten ember grate & industrial steel floor)
+      const floorGrad = ctx.createLinearGradient(left, top, left, bottom);
+      floorGrad.addColorStop(0, '#2d1810');
+      floorGrad.addColorStop(0.5, '#24120d');
+      floorGrad.addColorStop(1, '#1a0c08');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(left, top, w, h);
+
+      // Glowing magma veins underneath grated iron plates
+      ctx.strokeStyle = `rgba(249, 115, 22, ${0.14 + Math.sin(time * 2.4) * 0.04})`;
+      ctx.lineWidth = 2;
+      for (let x = left + 24; x < right; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(253, 186, 116, 0.07)';
+      ctx.lineWidth = 1;
+      for (let y = top; y <= bottom; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+
+      // Central Crucible Anvil Ring
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.2)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(270, 464, 108, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (biome === 'scriptorium') {
+      // SECRET BIOME: The Astral Scriptorium (cosmic parchment + rotating astrolabe!)
+      const floorGrad = ctx.createRadialGradient(270, 440, 40, 270, 464, 460);
+      floorGrad.addColorStop(0, '#231342');
+      floorGrad.addColorStop(0.55, '#150c2b');
+      floorGrad.addColorStop(1, '#0b0618');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(left, top, w, h);
+
+      // Twinkling starlight specks
+      ctx.fillStyle = 'rgba(245, 208, 254, 0.35)';
+      for (let i = 0; i < 36; i++) {
+        const sx = left + ((i * 97) % (w - 20)) + 10;
+        const sy = top + ((i * 151) % (h - 20)) + 10;
+        const twinkle = 1 + Math.sin(time * 2.5 + i) * 0.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, twinkle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Rotating Astrolabe Constellation Rings
+      ctx.save();
+      ctx.translate(270, 464);
+      ctx.rotate(time * 0.12);
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 148, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 96, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 96, Math.sin(a) * 96);
+        ctx.lineTo(Math.cos(a) * 148, Math.sin(a) * 148);
+        ctx.stroke();
+      }
+      ctx.restore();
     } else {
       // Citadel of the Iron Crown
       const floorGrad = ctx.createLinearGradient(left, top, left, bottom);
@@ -461,8 +541,15 @@ export class ArenaRenderer {
       borderGrad.addColorStop(0, '#38bdf8');
       borderGrad.addColorStop(0.5, '#eab308');
       borderGrad.addColorStop(1, '#c084fc');
+    } else if (biome === 'foundry') {
+      borderGrad.addColorStop(0, '#fb923c');
+      borderGrad.addColorStop(0.5, '#b45309');
+      borderGrad.addColorStop(1, '#f97316');
+    } else if (biome === 'scriptorium') {
+      borderGrad.addColorStop(0, '#e879f9');
+      borderGrad.addColorStop(0.5, '#38bdf8');
+      borderGrad.addColorStop(1, '#fde047');
     } else {
-      borderGrad.addColorStop(0, '#f97316');
       borderGrad.addColorStop(0.5, '#991b1b');
       borderGrad.addColorStop(1, '#fbbf24');
     }
@@ -1516,6 +1603,18 @@ export class ArenaRenderer {
         ? '#475569'
         : enemy.archetype === 'shield_node'
         ? '#0369a1'
+        : enemy.archetype === 'magma_smith' || enemy.archetype === 'crucible_colossus'
+        ? '#9a3412'
+        : enemy.archetype === 'boiler_hound'
+        ? '#78350f'
+        : enemy.archetype === 'arch_censor' || enemy.archetype === 'chrono_sentinel'
+        ? '#3b0764'
+        : enemy.archetype === 'eternal_archivist'
+        ? '#581c87'
+        : enemy.archetype === 'phantom_collector' || enemy.archetype === 'glitch_scribe'
+        ? '#701a75'
+        : enemy.archetype === 'gilded_automaton'
+        ? '#a16207'
         : '#7f1d1d'; // sovereign_engine
 
     const rimColor = enemy.pigment
@@ -1760,6 +1859,89 @@ export class ArenaRenderer {
         ctx.lineTo(10, -10);
         ctx.lineTo(14, 6);
         ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case 'magma_smith':
+      case 'crucible_colossus': {
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-r * 0.48, -r * 0.32, r * 0.96, r * 0.64);
+        break;
+      }
+      case 'boiler_hound': {
+        ctx.fillStyle = '#fdba74';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.65);
+        ctx.lineTo(r * 0.55, r * 0.45);
+        ctx.lineTo(-r * 0.55, r * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case 'arch_censor':
+      case 'chrono_sentinel': {
+        ctx.rotate(time * 1.4);
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(-r * 0.48, -r * 0.48, r * 0.96, r * 0.96);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'eternal_archivist': {
+        // Cosmic Astrolabe & All-Seeing Eye of the Archive!
+        ctx.save();
+        ctx.rotate(time * (enemy.phase >= 2 ? 2.6 : 1.0));
+        ctx.strokeStyle = '#e879f9';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI * 2) / 6;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+          ctx.lineTo(Math.cos(a) * (r - 5), Math.sin(a) * (r - 5));
+          ctx.stroke();
+        }
+        ctx.restore();
+        const eyeGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
+        eyeGrad.addColorStop(0, '#ffffff');
+        eyeGrad.addColorStop(0.5, '#e879f9');
+        eyeGrad.addColorStop(1, '#3b0764');
+        ctx.fillStyle = eyeGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-3, -10, 6, 20);
+        break;
+      }
+      case 'phantom_collector':
+      case 'glitch_scribe':
+      case 'gilded_automaton': {
+        ctx.save();
+        ctx.rotate(time * 2);
+        ctx.strokeStyle = enemy.archetype === 'gilded_automaton' ? '#fde047' : '#f0abfc';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+          const px = Math.cos(a) * r * 0.65;
+          const py = Math.sin(a) * r * 0.65;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
         ctx.fill();
         break;
       }

@@ -9,7 +9,7 @@ export type PigmentType = 'crimson' | 'cobalt' | 'amber' | 'viridian' | 'violet'
 
 export type EngineModId = 'siege_v2' | 'turbocharger' | 'ram_plow' | 'scorch_jet';
 
-export type BiomeId = 'turnpike' | 'bazaar' | 'citadel';
+export type BiomeId = 'turnpike' | 'bazaar' | 'citadel' | 'foundry' | 'scriptorium';
 
 export type Language = 'en' | 'nl';
 
@@ -38,7 +38,8 @@ export type MapNodeType =
   | 'event'
   | 'rest'
   | 'treasure'
-  | 'boss';
+  | 'boss'
+  | 'secret';
 
 export interface WorldMapNode {
   id: string;
@@ -187,7 +188,16 @@ export type EnemyArchetype =
   | 'algorithmancer'
   | 'mecha_guard'
   | 'shield_node'
-  | 'sovereign_engine';
+  | 'sovereign_engine'
+  | 'magma_smith'
+  | 'boiler_hound'
+  | 'crucible_colossus'
+  | 'arch_censor'
+  | 'chrono_sentinel'
+  | 'eternal_archivist'
+  | 'phantom_collector'
+  | 'glitch_scribe'
+  | 'gilded_automaton';
 
 export type EnemyIntentType =
   | 'melee_cleave'
@@ -378,6 +388,9 @@ export interface MetaProgress {
   language: Language;
   showStory: boolean;
   tutorialCompleted: boolean;
+  trueVictories: number;
+  secretBossesDefeated: string[];
+  discoveredBiomes: BiomeId[];
 }
 
 export interface StageBlueprint {
@@ -465,5 +478,22 @@ export interface RunState {
   eventResultText: string | null;
   treasureCogsAwarded: number;
   usedEventIds: string[];
+  hasChromaticKey: boolean;
+  phoenixUsedThisBattle: boolean;
+  ricochetChargeStacks: number;
+  reactionCountThisTurn: number;
+  secretActEntered: boolean;
   endReason?: string;
+}
+
+export interface SavedRunSnapshot {
+  version: number;
+  savedAt: number;
+  run: RunState;
+  currentStage: StageBlueprint;
+  heroes: HeroEntity[];
+  enemies: EnemyEntity[];
+  obstacles: ArenaObstacle[];
+  exitGates: ExitGate[];
+  bonusOrbs: BonusCogOrb[];
 }

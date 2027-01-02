@@ -215,4 +215,278 @@ export const STAGE_STORIES: Record<number, StorySequence> = {
       },
     ],
   },
+  // === NEW BIOME: THE SUNKEN FOUNDRY ===
+  9: {
+    id: 'stage_9',
+    title: {
+      en: 'NEW AREA: THE SUNKEN FOUNDRY',
+      nl: 'NIEUW GEBIED: DE VERZONKEN GIETERIJ',
+    },
+    lines: [
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv', nl: 'Harv' },
+        portraitIcon: '🔥',
+        accentColor: '#f97316',
+        text: {
+          en: '“So THIS is where the Iron Crown casts replacement Sovereign Engines overnight! Smells like slag, ozone, and overtime violations.”',
+          nl: '“Dus HIER giet de IJzeren Kroon elke nacht nieuwe Soevereine Motors! Ruikt naar slak, ozon en overtredingen van de arbeidswet.”',
+        },
+      },
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais', nl: 'Ais' },
+        portraitIcon: '🎨',
+        accentColor: '#38bdf8',
+        text: {
+          en: '“Careful around the molten slag channels—and knock those Iron Boiler-Hounds right into them!”',
+          nl: '“Pas op voor de gesmolten slakkengrachten—en ram die IJzeren Ketelhonden er recht in!”',
+        },
+      },
+    ],
+  },
+  11: {
+    id: 'stage_11',
+    title: {
+      en: 'BOSS: THE CRUCIBLE COLOSSUS',
+      nl: 'BAAS: DE SMELTKROES-KOLOS',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Crucible Colossus', nl: 'De Smeltkroes-Kolos' },
+        portraitIcon: '🌋',
+        accentColor: '#f97316',
+        text: {
+          en: '“INTRUDERS DETECTED IN SMELTER BAY SEVEN. MELTING IRON-STEED FOR RAW PIG IRON.”',
+          nl: '“INDRINGERS GEDETECTEERD IN SMELTHAL ZEVEN. IJZERROS WORDT OMGEZET IN RUW GIETIJZER.”',
+        },
+      },
+    ],
+  },
+  // === SECRET ACT IV: THE ASTRAL SCRIPTORIUM ===
+  12: {
+    id: 'stage_12',
+    title: {
+      en: 'SECRET ACT IV: THE ASTRAL SCRIPTORIUM',
+      nl: 'GEHEIME AKTE IV: HET ASTRAAL SCRIPTORIUM',
+    },
+    lines: [
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais', nl: 'Ais' },
+        portraitIcon: '🌌',
+        accentColor: '#e879f9',
+        text: {
+          en: '“The Chromatic Key tore open the sky itself... Harv, we’re driving across the Royal Archive’s star-parchment! Every time we beat the Sovereign Engine, someone up here hits ‘Restore Backup’!”',
+          nl: '“De Chromatische Sleutel scheurde de hemel zelf open... Harv, we rijden over het sterrenperkament van het Koninklijk Archief! Elke keer dat wij de Soevereine Motor verslaan, drukt iemand hierboven op ‘Back-up Herstellen’!”',
+        },
+      },
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv', nl: 'Harv' },
+        portraitIcon: '🏍️',
+        accentColor: '#fde047',
+        text: {
+          en: '“Then let’s go unplug the server room with a motorcycle.”',
+          nl: '“Dan gaan we de serverruimte maar eens uitschakelen met een motorfiets.”',
+        },
+      },
+    ],
+  },
+  14: {
+    id: 'stage_14',
+    title: {
+      en: 'TRUE SECRET BOSS: THE ETERNAL ARCHIVIST',
+      nl: 'WARE GEHEIME BAAS: DE EEUWIGE ARCHIVARIS',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'The Eternal Archivist', nl: 'De Eeuwige Archivaris' },
+        portraitIcon: '👁️',
+        accentColor: '#e879f9',
+        text: {
+          en: '“Unscheduled anomalies! I have archived four hundred rebellions in neat leather binders. Prepare to be redacted from the timeline!”',
+          nl: '“Ongeplande afwijkingen! Ik heb vierhonderd opstanden keurig in leren mappen gearchiveerd. Maak je klaar om uit de tijdlijn geschrapt te worden!”',
+        },
+      },
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais', nl: 'Ais' },
+        portraitIcon: '🎨',
+        accentColor: '#38bdf8',
+        text: {
+          en: '“Sorry, Archivist—permanent pigment doesn’t wash off parchment. Let’s end this loop for good, Harv!”',
+          nl: '“Sorry, Archivaris—permanente verf wast niet van perkament. Laten we deze lus voorgoed breken, Harv!”',
+        },
+      },
+    ],
+  },
+  // === SECRET RIFT MINI-BOSSES ===
+  15: {
+    id: 'stage_15',
+    title: {
+      en: 'SECRET RIFT: THE PHANTOM TOLL-COLLECTOR',
+      nl: 'GEHEIME KLOOF: DE SPOOK-TOLINNER',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Phantom Toll-Collector', nl: 'De Spook-Tolinner' },
+        portraitIcon: '👻',
+        accentColor: '#e879f9',
+        text: {
+          en: '“YOU BOUNCED OFF THE MAP! PAY THE DIMENSIONAL TOLL OR FORFEIT YOUR CHROMATIC KEY!”',
+          nl: '“JULLIE STUITERDEN VAN DE KAART AF! BETAAL DE DIMENSIONALE TOL OF VERLIES JE CHROMATISCHE SLEUTEL!”',
+        },
+      },
+    ],
+  },
+  16: {
+    id: 'stage_16',
+    title: {
+      en: 'SECRET RIFT: THE GLITCH-SCRIBE',
+      nl: 'GEHEIME KLOOF: DE GLITCH-SCHRIJVER',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'The Glitch-Scribe', nl: 'De Glitch-Schrijver' },
+        portraitIcon: '👾',
+        accentColor: '#e879f9',
+        text: {
+          en: '“ERR_404: CHIVALRY NOT FOUND. DEFEAT ME AND CLAIM THE KEY TO THE ASTRAL SCRIPTORIUM!”',
+          nl: '“ERR_404: RIDDERLIJKHEID NIET GEVONDEN. VERSLA MIJ EN CLAIM DE SLEUTEL TOT HET ASTRAAL SCRIPTORIUM!”',
+        },
+      },
+    ],
+  },
+  17: {
+    id: 'stage_17',
+    title: {
+      en: 'SECRET RIFT: THE GILDED AUTOMATON',
+      nl: 'GEHEIME KLOOF: DE VERGULDE AUTOMAAT',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'The Gilded Automaton', nl: 'De Vergulde Automaat' },
+        portraitIcon: '🏆',
+        accentColor: '#fbbf24',
+        text: {
+          en: '“TRESPASSERS IN THE ROYAL VAULT! MY SOLID-GOLD PLATING WILL CRUSH YOUR REBELLION!”',
+          nl: '“INDRINGERS IN DE KONINKLIJKE SCHATKAMER! MIJN MASSIEF GOUDEN PANTSER VERMORZELT JULLIE OPSTAND!”',
+        },
+      },
+    ],
+  },
 };
+
+export const CYCLE_PROLOGUES: Record<number, StorySequence> = {
+  0: PROLOGUE_STORY,
+  1: {
+    id: 'prologue_cycle_1',
+    title: {
+      en: 'CHRONICLE II: THE UNDER-CLOCK BLUEPRINT',
+      nl: 'KRONIEK II: DE BLAUWDRUK VAN DE ONDERKLOK',
+    },
+    lines: [
+      {
+        speaker: 'narrator',
+        speakerName: { en: 'Chronicle of Harvais — Cycle II', nl: 'Kroniek van Harvais — Cyclus II' },
+        portraitIcon: '⏳',
+        accentColor: '#fbbf24',
+        text: {
+          en: 'You shattered The Sovereign Engine once—yet by dawn, its V-16 roar echoed across the turnpike again. Inside its melted core, Harv pulled out a soot-stained map to The Sunken Foundry.',
+          nl: 'Jullie verbrijzelden De Soevereine Motor al eens—toch klonk bij zonsopgang opnieuw zijn V-16 gebrul over de tolweg. Uit zijn gesmolten kern trok Harv een kaart naar De Verzonken Gieterij.',
+        },
+      },
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais', nl: 'Ais' },
+        portraitIcon: '🌌',
+        accentColor: '#e879f9',
+        text: {
+          en: '“Wait—there’s invisible ink in the margins! Secret Rift gates are opening on the World Map. If we beat a Secret Boss and grab a Chromatic Key, we can crack open whatever’s rebooting the Citadel!”',
+          nl: '“Wacht—er staat onzichtbare inkt in de kantlijn! Geheime Kloof-poorten openen zich op de Wereldkaart. Als we een Geheime Baas verslaan en een Chromatische Sleutel pakken, kunnen we breken wat de Citadel steeds herstart!”',
+        },
+      },
+    ],
+  },
+  2: {
+    id: 'prologue_cycle_2',
+    title: {
+      en: 'CHRONICLE III: BREAKING THE ARCHIVE',
+      nl: 'KRONIEK III: HET ARCHIEF BREKEN',
+    },
+    lines: [
+      {
+        speaker: 'narrator',
+        speakerName: { en: 'Chronicle of Harvais — Cycle III', nl: 'Kroniek van Harvais — Cyclus III' },
+        portraitIcon: '🌌',
+        accentColor: '#e879f9',
+        text: {
+          en: 'Twice fallen, twice restored—now the veil is paper-thin. The Chromatic Key resonates inside Ais’s palette from the moment you mount the Iron-Steed: Secret Act IV (The Astral Scriptorium) awaits beyond The Sovereign Engine!',
+          nl: 'Tweemaal gevallen, tweemaal hersteld—nu is de sluier flinterdun. De Chromatische Sleutel vibreert al vanaf de start in Ais’ palet: Geheime Akte IV (Het Astraal Scriptorium) wacht voorbij De Soevereine Motor!',
+        },
+      },
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv', nl: 'Harv' },
+        portraitIcon: '🏍️',
+        accentColor: '#fde047',
+        text: {
+          en: '“Even the Toll-Booth Juggernaut recognizes my headlights now. Let’s ride straight past the Iron Crown and settle things with The Eternal Archivist!”',
+          nl: '“Zelfs de Tolpoort-Kolos herkent mijn koplampen inmiddels. Laten we dwars door de IJzeren Kroon rijden en afrekenen met De Eeuwige Archivaris!”',
+        },
+      },
+    ],
+  },
+};
+
+export function getPrologueForVictories(victories: number): StorySequence {
+  if (victories >= 2) return CYCLE_PROLOGUES[2];
+  if (victories === 1) return CYCLE_PROLOGUES[1];
+  return CYCLE_PROLOGUES[0];
+}
+
+export function getVictoryEpilogue(
+  victoriesAfterWin: number,
+  defeatedSecretArchivist: boolean
+): Record<'en' | 'nl', { title: string; body: string }> {
+  if (defeatedSecretArchivist) {
+    return {
+      en: {
+        title: 'TRUE ENDING: THE INK DRIES FREE',
+        body: 'The Eternal Archivist’s infinite Rune-Slate shatters into a shower of harmless stardust! The time-loop is broken forever—the tolls are abolished, pigments flow freely across the realm, and Harv & Ais ride into an unwritten horizon.',
+      },
+      nl: {
+        title: 'WARE EINDE: DE INKT DROOGT VRIJ',
+        body: 'De oneindige Rune-Lei van De Eeuwige Archivaris spat uiteen in onschuldig sterrenstof! De tijdlus is voorgoed verbroken—de tolpoorten verdwijnen, pigmenten stromen vrij door het rijk en Harv & Ais rijden een onbeschreven horizon tegemoet.',
+      },
+    };
+  }
+  if (victoriesAfterWin === 1) {
+    return {
+      en: {
+        title: 'CHRONICLE I COMPLETE — A SECRET STIRS...',
+        body: 'The Sovereign Engine collapses in a shower of sparks—but amidst its scorched pistons, Ais discovers a glowing blueprint pointing toward THE SUNKEN FOUNDRY and hidden SECRET RIFTS. Play Cycle II to uncover who keeps rebuilding the Iron Crown!',
+      },
+      nl: {
+        title: 'KRONIEK I VOLTOOID — EEN GEHEIM ONTWAAKT...',
+        body: 'De Soevereine Motor stort in een regen van vonken in elkaar—maar tussen de verschroeide zuigers vindt Ais een gloeiende blauwdruk naar DE VERZONKEN GIETERIJ en verborgen GEHEIME KLOVEN. Speel Cyclus II om te ontdekken wie de IJzeren Kroon steeds herbouwt!',
+      },
+    };
+  }
+  return {
+    en: {
+      title: `CHRONICLE ${victoriesAfterWin} COMPLETE — THE ASTRAL GATE HUMS`,
+      body: 'Once more the Iron Crown falls! Your Chromatic Resonance has weakened the sky-seal: claim a Chromatic Key from a Secret Rift (or march forth on Cycle III+) to breach SECRET ACT IV: THE ASTRAL SCRIPTORIUM and face The Eternal Archivist!',
+    },
+    nl: {
+      title: `KRONIEK ${victoriesAfterWin} VOLTOOID — DE ASTRALE POORT ZOEMT`,
+      body: 'Opnieuw valt de IJzeren Kroon! Jullie Resonantie heeft het hemelzegel verzwakt: bemachtig een Chromatische Sleutel in een Geheime Kloof (of start Cyclus III+) om GEHEIME AKTE IV: HET ASTRAAL SCRIPTORIUM binnen te dringen!',
+    },
+  };
+}

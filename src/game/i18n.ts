@@ -168,6 +168,30 @@ const EN: Dict = {
   vaultTitle: 'Guild Cache Unlocked!',
   vaultDesc: 'You pry open a wax-sealed strongbox overflowing with Aether-Cogs and a Rare Relic!',
   vaultClaim: 'Claim Relic Draft',
+
+  // Mid-run save / continue / abandon & full reset
+  continueRunBtn: 'CONTINUE EXPEDITION',
+  continueRunMeta: 'Act {act} • ❤ {hp}/{maxHp} • {skills} Relics • A{asc}',
+  abandonRunBtn: 'Abandon',
+  abandonConfirmBtn: 'Confirm Abandon?',
+  saveAndTitle: 'Save & Return to Title',
+  abandonRunFull: 'Abandon Current Run',
+  dangerZone: 'Danger Zone',
+  resetProgressBtn: 'Reset All Progress',
+  resetProgressDesc: 'Permanently erase all Cogs, Upgrades, Ascensions, Story Cycles & Active Run.',
+  resetConfirmBtn: 'TAP AGAIN TO ERASE EVERYTHING!',
+
+  // Story Cycles, Secrets & New Biomes
+  cycleBadge: 'Chronicle Cycle {cycle} • Secret Bosses: {secrets}/4',
+  chromaticKeyBadge: '🔑 Chromatic Key',
+  secretClearedTitle: 'SECRET BOSS VANQUISHED!',
+  secretClearedSub: '🔑 Chromatic Key claimed! +{cogs} ⚙ & Legendary Spoils!',
+  archivistPhase2Title: 'PHASE 2: UNBOUND CHRONOMANCY!',
+  archivistPhase2Sub: 'The Eternal Archivist tears open the margins of time!',
+  secretActLabel: 'SECRET ACT IV',
+  enterSecretAct: '🌌 BREACH SECRET ACT IV',
+  trueVictoryTitle: 'TRUE VICTORY!',
+  trueVictoryKicker: 'THE ETERNAL LOOP IS BROKEN',
 };
 
 const NL: Dict = {
@@ -336,6 +360,30 @@ const NL: Dict = {
   vaultTitle: 'Gildekluis Gekraakt!',
   vaultDesc: 'Jullie breken een verzegelde kist open vol Ether-Tandwielen én een Zeldzaam Reliek!',
   vaultClaim: 'Kies Reliek-Buit',
+
+  // Mid-run save / continue / abandon & full reset
+  continueRunBtn: 'HERVAT EXPEDITIE',
+  continueRunMeta: 'Akte {act} • ❤ {hp}/{maxHp} • {skills} Relieken • A{asc}',
+  abandonRunBtn: 'Opgeven',
+  abandonConfirmBtn: 'Zeker Opgeven?',
+  saveAndTitle: 'Opslaan & Naar Titel',
+  abandonRunFull: 'Huidige Run Opgeven',
+  dangerZone: 'Gevarenzone',
+  resetProgressBtn: 'Alle Voortgang Wissen',
+  resetProgressDesc: 'Wis permanent alle Tandwielen, Upgrades, Ascensies, Verhaalcycli & Actieve Run.',
+  resetConfirmBtn: 'TIK NOGMAALS OM ALLES TE WISSEN!',
+
+  // Story Cycles, Secrets & New Biomes
+  cycleBadge: 'Kroniek-Cyclus {cycle} • Geheime Bazen: {secrets}/4',
+  chromaticKeyBadge: '🔑 Chromatische Sleutel',
+  secretClearedTitle: 'GEHEIME BAAS VERSLAGEN!',
+  secretClearedSub: '🔑 Chromatische Sleutel gepakt! +{cogs} ⚙ & Legendarische Buit!',
+  archivistPhase2Title: 'FASE 2: ONTBOUNDEN CHRONOMANTIE!',
+  archivistPhase2Sub: 'De Eeuwige Archivaris scheurt de tijd open!',
+  secretActLabel: 'GEHEIME AKTE IV',
+  enterSecretAct: '🌌 BETREED GEHEIME AKTE IV',
+  trueVictoryTitle: 'WARE OVERWINNING!',
+  trueVictoryKicker: 'DE EEUWIGE LUS IS VERBROKEN',
 };
 
 const TABLES: Record<Language, Dict> = { en: EN, nl: NL };
@@ -572,6 +620,66 @@ export const SKILL_NL: Record<string, { name: string; description: string; flavo
     description: 'Helden negeren 40% vloerwrijving en krijgen +4 stuiters. Elke 4e stuiter vuurt een doelzoekende schicht.',
     flavor: 'Verboden door drie gilden en twee wetten van de thermodynamica.',
   },
+  alchemist_overpressure: {
+    name: 'Alchemistische Overdruk',
+    description: 'Elke 2e Pigmentreactie veroorzaakt direct een tweede willekeurige Pigmentreactie (+25% reactieschade/stapel).',
+    flavor: 'Eerst mengen, daarna de postcode evacueren.',
+  },
+  siege_grapple: {
+    name: 'Belegerings-Enterketting',
+    description: 'Harvs eerste treffer elke beurt trekt 2 (+1/stapel) nabije vijanden hard naar binnen voor kettingklappen.',
+    flavor: 'Kom eens even mijn spatbord van dichtbij bekijken.',
+  },
+  quantum_inkwell: {
+    name: 'Kwantum-Inktpot',
+    description: 'Ais brengt haar Pigment aan én veroorzaakt direct een extra Kobalt/Karmozijn-ontlading op het doelwit!',
+    flavor: 'In twee kleuren tegelijk totdat het je gezicht raakt.',
+  },
+  mirror_shield: {
+    name: 'Spiegelschild-Chassis',
+    description: 'Wanneer Team-Schild schade blokkeert, weerkaats 250% (+100%/stapel) terug naar een willekeurige vijand.',
+    flavor: 'Gepolijst chroom geldt als middeleeuwse zelfverdediging.',
+  },
+  ricochet_capacitor: {
+    name: 'Stuiter-Condensator',
+    description: 'Elke muur- of obstakelstuiter laadt +16% (+8%/stapel) extra schade op voor de volgende treffer!',
+    flavor: 'Stuiterschoten sparen met samengestelde rente.',
+  },
+  phoenix_exhaust: {
+    name: 'Feniks-Uitlaatdemper',
+    description: 'Eenmaal per gevecht herstelt dodelijke schade in plaats daarvan 35% HP en verschroeit ALLE vijanden voor 95 schade!',
+    flavor: 'Knalt hard genoeg om de vorige dynastie wakker te maken.',
+  },
+  bumper_barony: {
+    name: 'Bumper-Baronie',
+    description: 'Stuiteren tegen een wegversperring, prisma of slinger vuurt 2 (+1/stapel) doelzoekende scherven af.',
+    flavor: 'Elk obstakel is stiekem een bondgenoot met een slechte houding.',
+  },
+  golden_gearbox: {
+    name: 'Gouden Tandwielkast',
+    description: '+1% totale schade per 5 Ether-Tandwielen in je bezit (schaalt per stapel, tot +120%/stapel!).',
+    flavor: 'Blijkt dat geld WEL kinetische energie koopt.',
+  },
+  chromatic_siphon: {
+    name: 'Chromatische Hevel',
+    description: 'Elke Pigmentreactie herstelt +4 Schild en +2 Team-HP per stapel.',
+    flavor: 'Verse verf geneest bijna alles behalve tolboetes.',
+  },
+  twin_comet: {
+    name: 'Tweelingkomeet-Resonantie',
+    description: 'Resonantie-Combo’s vuren een Zonnestraal door de dichtstbijzijnde vijand voor 85 (+55/stapel) schade!',
+    flavor: 'Twee helden gaan naar binnen, één ruimte-aanval komt naar buiten.',
+  },
+  relic_crown_breaker: {
+    name: 'Kroonbreker-Zuiger',
+    description: '+45% schade tegen Eindbazen, Geheime Bazen & Elites. Resonantie-Combo’s breken 18 Pantser van alle vijanden!',
+    flavor: 'Speciaal gesmeed voor het omverwerpen van monarchieën.',
+  },
+  relic_prism_lens: {
+    name: 'Archivaris’ Prismalens',
+    description: 'Chromatische Nabeelden doen ×2,0 schade, en elke gedode vijand wekt 2 doelzoekende Nabeelden op!',
+    flavor: 'Breekt één nederlaag op in een kettingreactie.',
+  },
 };
 
 export const STAGE_NL: Record<number, { biomeName: string; title: string; subtitle: string; stageLabel?: string }> = {
@@ -584,6 +692,15 @@ export const STAGE_NL: Record<number, { biomeName: string; title: string; subtit
   6: { biomeName: 'Citadel van de IJzeren Kroon', title: 'De Lasergracht-Brug', subtitle: 'Zengende lasergrachten & Koninklijke Mecha-Wachters' },
   7: { biomeName: 'Citadel van de IJzeren Kroon', title: 'Slinger-Gieterij', subtitle: 'Zwaaiende ijzerslingers & gepantserde voorhoede' },
   8: { biomeName: 'Citadel van de IJzeren Kroon', title: 'De Soevereine Motor', subtitle: 'Meerfasige Keizerlijke Ketelkern', stageLabel: 'EINDBAAS' },
+  9: { biomeName: 'De Verzonken Gieterij', title: 'Slakkengracht-Smidse', subtitle: 'Gesmolten grachten & IJzeren Ketelhonden' },
+  10: { biomeName: 'De Verzonken Gieterij', title: 'Aambeeld-Band', subtitle: 'Zwaaiende smeedhamers & slaksmeden' },
+  11: { biomeName: 'De Verzonken Gieterij', title: 'De Smeltkroes-Kolos', subtitle: 'Wandelende Hoogoven-Tiran', stageLabel: '2F-BAAS' },
+  12: { biomeName: 'Het Astraal Scriptorium', title: 'Kantlijn der Eeuwigheid', subtitle: 'Sterrenportalen & Chrono-Wachters' },
+  13: { biomeName: 'Het Astraal Scriptorium', title: 'Uurwerk-Censuurhal', subtitle: 'Dubbele portalen & astrale censors' },
+  14: { biomeName: 'Het Astraal Scriptorium', title: 'De Eeuwige Archivaris', subtitle: 'Architect van de Oneindige Lus', stageLabel: 'WARE BAAS' },
+  15: { biomeName: 'Geheime Kloof: Spookweg', title: 'De Spook-Tolinner', subtitle: 'Geheime Baas • Bewaakt Chromatische Sleutel!', stageLabel: '🌌 GEHEIM' },
+  16: { biomeName: 'Geheime Kloof: Glitch-Kantlijn', title: 'De Glitch-Schrijver', subtitle: 'Geheime Baas • Bewaakt Chromatische Sleutel!', stageLabel: '🌌 GEHEIM' },
+  17: { biomeName: 'Geheime Kloof: Gouden Kluis', title: 'De Vergulde Automaat', subtitle: 'Geheime Baas • Bewaakt Chromatische Sleutel!', stageLabel: '🌌 GEHEIM' },
 };
 
 export const ENEMY_NL: Record<string, { name: string; lore: string }> = {
@@ -622,5 +739,41 @@ export const ENEMY_NL: Record<string, { name: string; lore: string }> = {
   sovereign_engine: {
     name: 'De Soevereine Motor',
     lore: 'Een complete middeleeuwse monarchie geperst in één razende V-16 ketel.',
+  },
+  magma_smith: {
+    name: 'Slakhamer-Smid',
+    lore: 'Smeedt belegeringsassen met blote handschoenen en nul arbo-regels.',
+  },
+  boiler_hound: {
+    name: 'IJzeren Ketelhond',
+    lore: 'Blaft oververhitte stoom en sprint recht over oliesporen.',
+  },
+  crucible_colossus: {
+    name: 'De Smeltkroes-Kolos',
+    lore: 'Een wandelende hoogoven die indringers omsmelt tot verse tolmunten.',
+  },
+  arch_censor: {
+    name: 'Astrale Aartscensor',
+    lore: 'Schrapt ongeoorloofde natuurkundewetten met energierijke inktstralen.',
+  },
+  chrono_sentinel: {
+    name: 'Chrono-Tandwiel Wachter',
+    lore: 'Houdt de IJzeren Kroon draaiende over alle tijdlijnen heen.',
+  },
+  eternal_archivist: {
+    name: 'De Eeuwige Archivaris',
+    lore: 'Ware architect van de Tech-ievel lus—herschrijft de geschiedenis op een oneindige Rune-Lei.',
+  },
+  phantom_collector: {
+    name: 'De Spook-Tolinner',
+    lore: 'Spookt over een illegale sluiproute en int achterstallige eeuwen in één klap.',
+  },
+  glitch_scribe: {
+    name: 'De Glitch-Schrijver',
+    lore: 'Verklungelde haar eigen Rune-Lei en viel tussen de marges van de werkelijkheid.',
+  },
+  gilded_automaton: {
+    name: 'De Vergulde Automaat',
+    lore: 'Massief gouden pantser gefinancierd door 900 jaar aan tolberekeningen.',
   },
 };

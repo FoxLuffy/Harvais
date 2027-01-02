@@ -22,7 +22,7 @@ import {
   saveMetaProgress,
 } from '../game/meta';
 import { getSkillById, SKILL_POOL } from '../game/skills';
-import { PROLOGUE_STORY } from '../game/story';
+import { getPrologueForVictories, getVictoryEpilogue } from '../game/story';
 import type { EngineModId, Language, PigmentType, SkillDef } from '../game/types';
 import { getMapNode, NODE_META } from '../game/worldMap';
 
@@ -32,6 +32,8 @@ export class UIOverlay {
   private forgeTab: 'forge' | 'palette' = 'forge';
   private showDeckModal = false;
   private showSettingsModal = false;
+  private confirmAbandon = false;
+  private confirmReset = false;
 
   constructor(root: HTMLElement, game: HarvaisGame) {
     this.root = root;
@@ -105,11 +107,40 @@ export class UIOverlay {
 
   private renderTitleScreen(): void {
     const lang = this.lang();
-    const { meta } = this.game;
+    const { meta, savedRunPreview } = this.game;
     const ascBase = ASCENSION_MODIFIERS[meta.selectedAscension] ?? ASCENSION_MODIFIERS[0];
     const ascLoc = lang === 'nl' ? ASCENSION_NL[meta.selectedAscension] ?? ascBase : ascBase;
     const mod = this.locEngineMod(meta.selectedEngineMod);
     const pig = this.locPigment(meta.selectedStartingPigment);
+    const cycleNum = Math.min(3, meta.victories + 1);
+
+    let savedBannerHtml = '';
+    if (savedRunPreview) {
+      const sr = savedRunPreview.run;
+      const skillCnt = Object.values(sr.skills).reduce((a, b) => a + b, 0);
+      savedBannerHtml = `
+        <div class="slate-box" style="border-color:#4ade80;background:linear-gradient(135deg,rgba(22,101,52,0.35),rgba(24,18,36,0.96));">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:12px;font-weight:900;color:#86efac;">💾 ${t(lang, 'continueRunBtn')}</div>
+              <div style="font-size:10.5px;color:#e2e8f0;margin-top:2px;">
+                ${t(lang, 'continueRunMeta', {
+                  act: sr.actIndex + 1,
+                  hp: sr.partyHp,
+                  maxHp: sr.partyMaxHp,
+                  skills: skillCnt,
+                  asc: sr.ascension,
+                })} ${sr.hasChromaticKey ? '• 🔑' : ''}
+              </div>
+            </div>
+            <button class="buy-btn equipped" id="btn-continue-run">▶</button>
+            <button class="mini-btn" id="btn-abandon-title" style="border-color:#ef4444;color:#fca5a5;">
+              ${this.confirmAbandon ? t(lang, 'abandonConfirmBtn') : `🗑 ${t(lang, 'abandonRunBtn')}`}
+            </button>
+          </div>
+        </div>
+      `;
+    }
 
     this.root.innerHTML = `
       <div class="modal-screen">
@@ -125,7 +156,12 @@ export class UIOverlay {
           <div class="title-kicker">${t(lang, 'kicker')}</div>
           <div class="title-logo">HARVAIS</div>
           <div class="title-tagline">${t(lang, 'tagline')}</div>
+          <div style="margin-top:4px;font-size:10.5px;font-weight:800;color:#e879f9;">
+            📖 ${t(lang, 'cycleBadge', { cycle: cycleNum, secrets: meta.secretBossesDefeated.length })}
+          </div>
         </div>
+
+        ${savedBannerHtml}
 
         <div class="duo-grid">
           <div class="slate-box">
@@ -167,14 +203,29 @@ export class UIOverlay {
       </div>
     `;
 
+    this.root.querySelector('#btn-continue-run')?.addEventListener('click', () => {
+      this.confirmAbandon = false;
+      this.game.continueSavedRun();
+    });
+    this.root.querySelector('#btn-abandon-title')?.addEventListener('click', () => {
+      if (!this.confirmAbandon) {
+        sfx.playUiClick();
+        this.confirmAbandon = true;
+        this.render();
+      } else {
+        this.confirmAbandon = false;
+        this.game.abandonSavedRun();
+      }
+    });
     this.root.querySelector('#btn-settings')?.addEventListener('click', () => {
       sfx.unlock();
       sfx.playUiClick();
+      this.confirmReset = false;
       this.showSettingsModal = true;
       this.render();
     });
     this.root.querySelector('#btn-prologue')?.addEventListener('click', () => {
-      this.game.openStory(PROLOGUE_STORY);
+      this.game.openStory(getPrologueForVictories(meta.victories));
     });
     this.root.querySelector('#asc-prev')?.addEventListener('click', () =>
       this.game.setAscension(meta.selectedAscension - 1)
@@ -182,7 +233,10 @@ export class UIOverlay {
     this.root.querySelector('#asc-next')?.addEventListener('click', () =>
       this.game.setAscension(meta.selectedAscension + 1)
     );
-    this.root.querySelector('#btn-play')?.addEventListener('click', () => this.game.startNewRun());
+    this.root.querySelector('#btn-play')?.addEventListener('click', () => {
+      this.confirmAbandon = false;
+      this.game.startNewRun();
+    });
     this.root.querySelector('#btn-tutorial')?.addEventListener('click', () => this.game.startTutorial());
     this.root.querySelector('#btn-forge')?.addEventListener('click', () =>
       this.game.openScreen('forge')
@@ -235,6 +289,14 @@ export class UIOverlay {
         </button>
       </div>
 
+      <div class="slate-box" style="border-color:rgba(239,68,68,0.55);background:rgba(69,10,10,0.35);">
+        <h3 style="color:#fca5a5;">⚠️ ${t(lang, 'dangerZone')}</h3>
+        <p style="margin-bottom:8px;">${t(lang, 'resetProgressDesc')}</p>
+        <button class="secondary-cta" id="btn-reset-all" style="border-color:#ef4444;color:#fecaca;background:rgba(153,27,27,0.55);">
+          ${this.confirmReset ? t(lang, 'resetConfirmBtn') : `🗑 ${t(lang, 'resetProgressBtn')}`}
+        </button>
+      </div>
+
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:9px;">
         <button class="secondary-cta" id="btn-settings-prologue">📜 ${t(lang, 'replayPrologue')}</button>
         <button class="tutorial-cta" id="btn-settings-tutorial">🎯 ${t(lang, 'replayTutorial')}</button>
@@ -245,6 +307,7 @@ export class UIOverlay {
 
     wrapper.querySelector('#btn-close-settings')?.addEventListener('click', () => {
       sfx.playUiClick();
+      this.confirmReset = false;
       this.showSettingsModal = false;
       this.render();
     });
@@ -260,9 +323,20 @@ export class UIOverlay {
     wrapper.querySelector('#toggle-story')?.addEventListener('click', () => {
       this.game.toggleShowStory();
     });
+    wrapper.querySelector('#btn-reset-all')?.addEventListener('click', () => {
+      if (!this.confirmReset) {
+        sfx.playUiClick();
+        this.confirmReset = true;
+        this.render();
+      } else {
+        this.confirmReset = false;
+        this.showSettingsModal = false;
+        this.game.resetAllProgress();
+      }
+    });
     wrapper.querySelector('#btn-settings-prologue')?.addEventListener('click', () => {
       this.showSettingsModal = false;
-      this.game.openStory(PROLOGUE_STORY);
+      this.game.openStory(getPrologueForVictories(meta.victories));
     });
     wrapper.querySelector('#btn-settings-tutorial')?.addEventListener('click', () => {
       this.showSettingsModal = false;
@@ -716,7 +790,12 @@ export class UIOverlay {
                     .join('')
             }
           </div>
-          <button class="secondary-cta" id="btn-abandon">${t(lang, 'retreatTitle')}</button>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button class="secondary-cta" id="btn-save-title">💾 ${t(lang, 'saveAndTitle')}</button>
+            <button class="mini-btn" id="btn-abandon" style="justify-content:center;padding:9px;border-color:#ef4444;color:#fca5a5;">
+              ${this.confirmAbandon ? t(lang, 'abandonConfirmBtn') : `🗑 ${t(lang, 'abandonRunFull')}`}
+            </button>
+          </div>
         </div>
       `
       : '';
@@ -747,6 +826,7 @@ export class UIOverlay {
             <div class="hp-bar-fill" style="width:${hpPct}%;"></div>
             <div class="hp-bar-text">❤ ${run.partyHp} / ${run.partyMaxHp}</div>
           </div>
+          ${run.hasChromaticKey ? `<span class="mini-btn" style="border-color:#e879f9;color:#f0abfc;">🔑</span>` : ''}
           ${run.partyShield > 0 ? `<span class="shield-badge">🛡 ${run.partyShield}</span>` : ''}
         </div>
       </div>
@@ -835,12 +915,25 @@ export class UIOverlay {
     });
     this.root.querySelector('#btn-close-deck')?.addEventListener('click', () => {
       sfx.playUiClick();
+      this.confirmAbandon = false;
       this.showDeckModal = false;
       this.render();
     });
-    this.root.querySelector('#btn-abandon')?.addEventListener('click', () => {
+    this.root.querySelector('#btn-save-title')?.addEventListener('click', () => {
+      this.confirmAbandon = false;
       this.showDeckModal = false;
       this.game.openScreen('title');
+    });
+    this.root.querySelector('#btn-abandon')?.addEventListener('click', () => {
+      if (!this.confirmAbandon) {
+        sfx.playUiClick();
+        this.confirmAbandon = true;
+        this.render();
+      } else {
+        this.confirmAbandon = false;
+        this.showDeckModal = false;
+        this.game.abandonSavedRun();
+      }
     });
     this.root.querySelector('#btn-close-inspect')?.addEventListener('click', () =>
       this.game.clearInspectedEnemy()
@@ -869,11 +962,13 @@ export class UIOverlay {
     const biomeTitles: Record<string, Record<Language, string>> = {
       turnpike: { en: 'The Cobblestone Turnpike', nl: 'De Kasseien-Tolweg' },
       bazaar: { en: 'The Rune-Slate Bazaar', nl: 'De Rune-Lei Bazaar' },
+      foundry: { en: 'The Sunken Foundry', nl: 'De Verzonken Gieterij' },
       citadel: { en: 'Citadel of the Iron Crown', nl: 'Citadel van de IJzeren Kroon' },
+      scriptorium: { en: 'The Astral Scriptorium', nl: 'Het Astraal Scriptorium' },
     };
 
-    // Row 4 (Boss) at top (y=12%), Row 0 (Start) at bottom (y=86%)
-    const rowToY = (row: number) => 86 - row * 18.5;
+    const maxRow = Math.max(...map.nodes.map((n) => n.row), 1);
+    const rowToY = (row: number) => 86 - (row / maxRow) * 74;
 
     // Build SVG connector lines
     const linesSvg = map.nodes
@@ -919,7 +1014,9 @@ export class UIOverlay {
     this.root.innerHTML = `
       <div class="modal-screen">
         <div class="hud-row">
-          <span class="stage-pill">${t(lang, 'actLabel', { num: run.actIndex + 1 })}</span>
+          <span class="stage-pill">${
+            run.actIndex >= 3 ? `🌌 ${t(lang, 'secretActLabel')}` : t(lang, 'actLabel', { num: run.actIndex + 1 })
+          }</span>
           <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:14px;">${t(lang, 'worldMapTitle')}</span>
           <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
         </div>
@@ -939,7 +1036,11 @@ export class UIOverlay {
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${
             isFreshActEntry
-              ? `<button class="primary-cta" id="btn-start-act">⚔ ${t(lang, 'mapNextAct', { num: run.actIndex + 1 })}</button>`
+              ? `<button class="primary-cta" id="btn-start-act">${
+                  run.actIndex >= 3
+                    ? t(lang, 'enterSecretAct')
+                    : `⚔ ${t(lang, 'mapNextAct', { num: run.actIndex + 1 })}`
+                }</button>`
               : `<button class="secondary-cta" id="btn-close-map">← ${t(lang, 'mapClose')}</button>`
           }
         </div>
@@ -1180,11 +1281,21 @@ export class UIOverlay {
     const nlStage = lang === 'nl' ? STAGE_NL[this.game.currentStage.stageIndex] : undefined;
     const stageLabel = nlStage?.stageLabel ?? this.game.currentStage.stageLabel;
     const stageTitle = nlStage?.title ?? this.game.currentStage.title;
+    const isTrueWin = victory && run.secretActEntered;
+    const epilogue = victory ? getVictoryEpilogue(meta.victories, isTrueWin)[lang] : null;
 
     this.root.innerHTML = `
       <div class="modal-screen" style="justify-content:center;text-align:center;">
-        <div class="title-kicker">${victory ? `👑 ${t(lang, 'victoryKicker')}` : `⚙ ${t(lang, 'defeatKicker')}`}</div>
-        <div class="title-logo" style="font-size:34px;">${victory ? t(lang, 'victoryTitle') : t(lang, 'defeatTitle')}</div>
+        <div class="title-kicker">${
+          isTrueWin
+            ? `🌌 ${t(lang, 'trueVictoryKicker')}`
+            : victory
+            ? `👑 ${t(lang, 'victoryKicker')}`
+            : `⚙ ${t(lang, 'defeatKicker')}`
+        }</div>
+        <div class="title-logo" style="font-size:32px;">${
+          isTrueWin ? t(lang, 'trueVictoryTitle') : victory ? t(lang, 'victoryTitle') : t(lang, 'defeatTitle')
+        }</div>
         <div class="title-tagline">
           ${
             victory
@@ -1193,7 +1304,18 @@ export class UIOverlay {
           }
         </div>
 
-        <div class="slate-box" style="text-align:left;margin:10px 0;">
+        ${
+          epilogue
+            ? `
+              <div class="slate-box" style="text-align:left;border-color:#e879f9;background:rgba(46,16,74,0.45);">
+                <h3 style="color:#f0abfc;">📜 ${epilogue.title}</h3>
+                <p style="color:#f8f2e4;font-size:11.5px;line-height:1.45;">${epilogue.body}</p>
+              </div>
+            `
+            : ''
+        }
+
+        <div class="slate-box" style="text-align:left;margin:6px 0;">
           <h3>${t(lang, 'ledgerTitle')}</h3>
           <p>${t(lang, 'stageReached')}: <b>${stageLabel} — ${stageTitle}</b></p>
           <p>${t(lang, 'ascTier')}: <b>Ascension ${run.ascension}</b> ${
@@ -1203,7 +1325,7 @@ export class UIOverlay {
           <p style="color:#fcd34d;margin-top:4px;font-weight:800;">${t(lang, 'cogsBanked', { run: run.cogsEarnedThisRun, total: meta.cogs })}</p>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:9px;">
           <button class="primary-cta" id="btn-again">⚔ ${t(lang, 'rideAgain')}</button>
           <button class="secondary-cta" id="btn-forge">⚒ ${t(lang, 'visitForge')} (⚙ ${meta.cogs})</button>
           <button class="mini-btn" id="btn-title" style="justify-content:center;padding:9px;">${t(lang, 'returnTitle')}</button>

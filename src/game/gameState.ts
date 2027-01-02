@@ -20,18 +20,27 @@ import type {
 import { computeEnemyIntent, createEnemy, createHeroes, nextEntityId } from './entities';
 import { rollWorldEvent } from './events';
 import { SKILL_NL, STAGE_NL, t } from './i18n';
-import { cloneStageBlueprint } from './maps';
 import {
+  cloneStageBlueprint,
+  getSecretStageIndex,
+  getStageIndexForBiomeVariant,
+} from './maps';
+import {
+  clearActiveRunSnapshot,
+  createDefaultMeta,
   ENGINE_MOD_CATALOG,
   getAscensionMultipliers,
   getUpgradeLevel,
+  loadActiveRunSnapshot,
   loadMetaProgress,
   PIGMENT_CATALOG,
+  resetAllStoredProgress,
+  saveActiveRunSnapshot,
   saveMetaProgress,
 } from './meta';
 import { ArenaRenderer } from './renderer';
 import { getSkillById, rollDraftChoices, SKILL_POOL } from './skills';
-import { PROLOGUE_STORY, STAGE_STORIES } from './story';
+import { getPrologueForVictories, STAGE_STORIES } from './story';
 import type {
   AfterimageEntity,
   ArenaObstacle,
@@ -51,6 +60,7 @@ import type {
   PhysicsBody,
   PigmentType,
   RunState,
+  SavedRunSnapshot,
   ShockwaveRing,
   SkillDef,
   StageBlueprint,
@@ -70,6 +80,7 @@ export type UIListener = () => void;
 export class HarvaisGame {
   public meta: MetaProgress;
   public run: RunState;
+  public savedRunPreview: SavedRunSnapshot | null = null;
   public currentStage: StageBlueprint;
   public heroes: HeroEntity[] = [];
   public enemies: EnemyEntity[] = [];
@@ -131,6 +142,7 @@ export class HarvaisGame {
 
     this.meta = loadMetaProgress();
     sfx.setMuted(this.meta.muted);
+    this.savedRunPreview = loadActiveRunSnapshot();
 
     this.currentStage = cloneStageBlueprint(0);
     this.run = this.createInitialRunState();
@@ -204,6 +216,11 @@ export class HarvaisGame {
       eventResultText: null,
       treasureCogsAwarded: 0,
       usedEventIds: [],
+      hasChromaticKey: false,
+      phoenixUsedThisBattle: false,
+      ricochetChargeStacks: 0,
+      reactionCountThisTurn: 0,
+      secretActEntered: false,
     };
   }
 
@@ -222,9 +239,101 @@ export class HarvaisGame {
   // NAVIGATION & META ACTIONS
   // =========================================================
 
+  public persistActiveRun(): void {
+    if (this.run.tutorial.active) return;
+    if (
+      this.run.screen === 'title' ||
+      this.run.screen === 'forge' ||
+      this.run.screen === 'victory' ||
+      this.run.screen === 'defeat'
+    ) {
+      return;
+    }
+    const snapshot: SavedRunSnapshot = {
+      version: 1,
+      savedAt: Date.now(),
+      run: {
+        ...this.run,
+        activeStory: null,
+        bannerText: null,
+        bannerSubtext: null,
+        bannerTimer: 0,
+        phase:
+          this.run.phase === 'launch' || this.run.phase === 'enemy_turn' || this.run.phase === 'stage_clear'
+            ? 'aim'
+            : this.run.phase,
+      },
+      currentStage: this.currentStage,
+      heroes: this.heroes.map((h) => ({ ...h, vx: 0, vy: 0 })),
+      enemies: this.enemies.map((e) => ({ ...e, vx: 0, vy: 0 })),
+      obstacles: this.obstacles.map((o) => ({ ...o })),
+      exitGates: this.exitGates.map((g) => ({ ...g })),
+      bonusOrbs: this.bonusOrbs.map((o) => ({ ...o })),
+    };
+    saveActiveRunSnapshot(snapshot);
+    this.savedRunPreview = snapshot;
+  }
+
+  public continueSavedRun(): void {
+    const snap = loadActiveRunSnapshot();
+    if (!snap) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.run = {
+      ...this.createInitialRunState(),
+      ...snap.run,
+    };
+    this.currentStage = snap.currentStage;
+    this.heroes = snap.heroes;
+    this.enemies = snap.enemies;
+    this.obstacles = snap.obstacles;
+    this.exitGates = snap.exitGates ?? [];
+    this.bonusOrbs = snap.bonusOrbs ?? [];
+    this.afterimages = [];
+    this.exhaustNodes = [];
+    this.paintedWalls = [];
+    this.particles = [];
+    this.lightningArcs = [];
+    this.shockwaves = [];
+    this.floatingTexts = [];
+    this.exitLaunchInFlight = false;
+    this.exitGateTransitioning = false;
+    this.renderer.clearDecals();
+    this.savedRunPreview = snap;
+    this.emitUI();
+  }
+
+  public abandonSavedRun(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    clearActiveRunSnapshot();
+    this.savedRunPreview = null;
+    this.run = this.createInitialRunState();
+    this.run.screen = 'title';
+    this.setupPreviewArena();
+    this.emitUI();
+  }
+
+  public resetAllProgress(): void {
+    sfx.unlock();
+    sfx.playDefeat();
+    resetAllStoredProgress();
+    this.meta = createDefaultMeta();
+    sfx.setMuted(false);
+    this.savedRunPreview = null;
+    this.run = this.createInitialRunState();
+    this.run.screen = 'title';
+    this.setupPreviewArena();
+    this.emitUI();
+  }
+
   public openScreen(screen: RunState['screen']): void {
     sfx.unlock();
     sfx.playUiClick();
+    if (screen === 'title' && !this.run.tutorial.active && this.run.worldMap) {
+      // Save active run when returning to title so user can resume anytime!
+      this.persistActiveRun();
+    }
     this.run.screen = screen;
     this.emitUI();
   }
@@ -300,6 +409,8 @@ export class HarvaisGame {
   public startNewRun(): void {
     sfx.unlock();
     sfx.playUiClick();
+    clearActiveRunSnapshot();
+    this.savedRunPreview = null;
     const isFirstRun = this.meta.totalRuns === 0;
     this.meta.totalRuns++;
     saveMetaProgress(this.meta);
@@ -308,20 +419,26 @@ export class HarvaisGame {
     this.run.screen = 'playing';
     this.run.ascension = this.meta.selectedAscension;
     this.run.actIndex = 0;
-    this.run.worldMap = generateActMap(0);
+    this.run.worldMap = generateActMap(0, this.meta.victories);
     this.run.currentNodeType = 'combat';
+    // Cycle 3+ (2+ victories) starts with the Chromatic Key resonating in Ais's palette!
+    this.run.hasChromaticKey = this.meta.victories >= 2;
 
     const { harv, ais } = createHeroes(this.meta);
     this.heroes = [harv, ais];
     this.loadStage(0, false, false);
 
     if (this.meta.showStory) {
-      const seq = isFirstRun ? PROLOGUE_STORY : STAGE_STORIES[0];
+      const seq =
+        isFirstRun || this.meta.victories >= 1
+          ? getPrologueForVictories(this.meta.victories)
+          : STAGE_STORIES[0];
       if (seq) {
         this.run.activeStory = seq;
         this.run.storyLineIndex = 0;
       }
     }
+    this.persistActiveRun();
     this.emitUI();
   }
 
@@ -471,17 +588,34 @@ export class HarvaisGame {
     this.run.skills[skillId] = (this.run.skills[skillId] ?? 0) + 1;
     this.run.draftChoices = [];
 
-    // Boss defeated? Advance to next Act World Map or Victory!
+    // Boss defeated? Advance to next Act World Map, Secret Act IV, or Victory!
     if (this.run.currentNodeType === 'boss') {
-      if (this.run.actIndex >= 2) {
-        this.triggerVictory();
+      if (this.run.actIndex >= 3) {
+        this.triggerVictory(true);
+        return;
+      }
+      if (this.run.actIndex === 2) {
+        // Check if Secret Act IV (The Astral Scriptorium) unlocks!
+        if (this.run.hasChromaticKey || this.meta.victories >= 2) {
+          this.run.actIndex = 3;
+          this.run.secretActEntered = true;
+          this.run.worldMap = generateActMap(3, this.meta.victories);
+          this.run.currentNodeType = 'combat';
+          this.run.screen = 'world_map';
+          this.mapReturnScreen = 'playing';
+          this.persistActiveRun();
+          this.emitUI();
+          return;
+        }
+        this.triggerVictory(false);
         return;
       }
       this.run.actIndex++;
-      this.run.worldMap = generateActMap(this.run.actIndex);
+      this.run.worldMap = generateActMap(this.run.actIndex, this.meta.victories);
       this.run.currentNodeType = 'combat';
       this.run.screen = 'world_map';
       this.mapReturnScreen = 'playing';
+      this.persistActiveRun();
       this.emitUI();
       return;
     }
@@ -543,6 +677,7 @@ export class HarvaisGame {
       t(this.meta.language, 'exitBannerTitle'),
       t(this.meta.language, 'exitBannerSub')
     );
+    this.persistActiveRun();
     this.emitUI();
   }
 
@@ -559,16 +694,24 @@ export class HarvaisGame {
     this.exitLaunchInFlight = false;
     this.exitGateTransitioning = false;
 
-    const actBase = this.run.actIndex * 3;
+    const biome = this.run.worldMap.biome;
+    if (!this.meta.discoveredBiomes.includes(biome)) {
+      this.meta.discoveredBiomes.push(biome);
+      saveMetaProgress(this.meta);
+    }
+
     if (node.type === 'combat') {
       this.run.screen = 'playing';
-      this.loadStage(actBase + node.stageVariant, true, false);
+      this.loadStage(getStageIndexForBiomeVariant(biome, node.stageVariant), true, false);
     } else if (node.type === 'elite') {
       this.run.screen = 'playing';
-      this.loadStage(actBase + 1, false, true);
+      this.loadStage(getStageIndexForBiomeVariant(biome, 1), false, true);
     } else if (node.type === 'boss') {
       this.run.screen = 'playing';
-      this.loadStage(actBase + 2, true, false);
+      this.loadStage(getStageIndexForBiomeVariant(biome, 2), true, false);
+    } else if (node.type === 'secret') {
+      this.run.screen = 'playing';
+      this.loadStage(getSecretStageIndex(this.run.actIndex), true, false);
     } else if (node.type === 'event') {
       const ev = rollWorldEvent(this.run.usedEventIds);
       this.run.usedEventIds.push(ev.id);
@@ -588,6 +731,7 @@ export class HarvaisGame {
       sfx.playStageClear();
       this.run.screen = 'treasure';
     }
+    this.persistActiveRun();
     this.emitUI();
   }
 
@@ -827,6 +971,9 @@ export class HarvaisGame {
     this.run.lastLaunchedHero = null;
     this.run.lockedHero = null; // Turn 1 of each stage: pick either Harv or Ais to lead!
     this.run.tagTeamReady = false;
+    this.run.phoenixUsedThisBattle = false;
+    this.run.ricochetChargeStacks = 0;
+    this.run.reactionCountThisTurn = 0;
     this.exitGates = [];
     this.bonusOrbs = [];
 
@@ -1305,6 +1452,8 @@ export class HarvaisGame {
     this.firstHitEnemyIdThisTurn = null;
     this.aisHitsThisTurn = 0;
     this.totalBouncesThisTurn = 0;
+    this.run.ricochetChargeStacks = 0;
+    this.run.reactionCountThisTurn = 0;
     this.tagTeamActiveThisTurn = isTagTeam;
     this.resonanceCooldown = 0;
     this.launchElapsed = 0;
@@ -1600,6 +1749,9 @@ export class HarvaisGame {
     if (body.kind === 'hero') {
       const hero = body as HeroEntity;
       this.totalBouncesThisTurn++;
+      if (this.skillRank('ricochet_capacitor') > 0) {
+        this.run.ricochetChargeStacks++;
+      }
       sfx.playBounce(this.totalBouncesThisTurn, false);
       this.spawnParticles(x, y, 7, hero.heroId === 'harv' ? '#fbbf24' : PIGMENT_CATALOG[hero.activePigment].color, 70, 220, 'spark');
 
@@ -1744,6 +1896,43 @@ export class HarvaisGame {
 
   private handleObstacleHit(ev: ObstacleHitEvent): void {
     const { body, obstacle, x, y } = ev;
+    if (body.kind === 'hero') {
+      if (this.skillRank('ricochet_capacitor') > 0) {
+        this.run.ricochetChargeStacks++;
+      }
+      // Bumper Barony: hitting obstacles fires homing Chromatic Shards!
+      const barony = this.skillRank('bumper_barony');
+      if (barony > 0 && this.afterimages.length < 16) {
+        const count = 1 + barony;
+        const pig = this.getHero('ais')?.activePigment ?? 'crimson';
+        const prismLens = this.skillRank('relic_prism_lens') > 0 ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          const ang = (i * Math.PI * 2) / count + Math.random();
+          this.afterimages.push({
+            id: nextEntityId('shard'),
+            kind: 'afterimage',
+            x,
+            y,
+            vx: Math.cos(ang) * 860,
+            vy: Math.sin(ang) * 860,
+            radius: 9,
+            mass: 0.4,
+            restitution: 0.92,
+            friction: 0.005,
+            active: true,
+            bounces: 0,
+            maxBounces: 3,
+            teleportCooldown: 0,
+            laserCooldown: 0,
+            pigment: pig,
+            damage: Math.round(15 * this.getPigmentDamageMult() * prismLens),
+            life: 1.0,
+            maxLife: 1.0,
+            hitIds: new Set<string>(),
+          });
+        }
+      }
+    }
     if (obstacle.kind === 'prism_pillar') {
       sfx.playBounce(this.totalBouncesThisTurn + 3, true);
       this.spawnShockwave(obstacle.x, obstacle.y, (obstacle.radius ?? 24) * 2.5, '#7dd3fc', 3);
@@ -1806,7 +1995,8 @@ export class HarvaisGame {
       if (img.hitIds.has(enemy.id)) return;
       img.hitIds.add(enemy.id);
       this.applyPigmentToEnemy(enemy, img.pigment, 1);
-      this.dealDamageToEnemy(enemy, img.damage, PIGMENT_CATALOG[img.pigment].glow, false, 'ECHO');
+      const lensMult = this.skillRank('relic_prism_lens') > 0 ? 2 : 1;
+      this.dealDamageToEnemy(enemy, Math.round(img.damage * lensMult), PIGMENT_CATALOG[img.pigment].glow, lensMult > 1, 'ECHO');
       sfx.playPigmentSplash(img.pigment);
       img.active = false;
       return;
@@ -1942,6 +2132,27 @@ export class HarvaisGame {
       this.triggerChromaticNova(x, y, nova);
     }
 
+    // Crown-Breaker Piston: Resonance shreds 18 Armor off all enemies!
+    if (this.skillRank('relic_crown_breaker') > 0) {
+      for (const e of this.enemies) {
+        if (e.active && e.armor > 0) {
+          e.armor = Math.max(0, e.armor - 18);
+        }
+      }
+    }
+
+    // Twin-Comet Resonance: blasts a piercing Solar Beam through nearest enemy!
+    const comet = this.skillRank('twin_comet');
+    if (comet > 0) {
+      const target = this.findNearestEnemy(x, y);
+      if (target) {
+        const beamDmg = Math.round((85 + (comet - 1) * 55) * this.getPigmentDamageMult());
+        sfx.playLightning();
+        this.spawnLightning(x, y, target.x, target.y, '#fde047');
+        this.dealDamageToEnemy(target, beamDmg, '#fde047', true, 'SOLAR COMET!');
+      }
+    }
+
     this.emitUI();
   }
 
@@ -1967,12 +2178,22 @@ export class HarvaisGame {
       enemy.vy += dir.y * Math.min(480, speed * 0.32 * kbBoost);
     }
 
-    // Zero-Day Rune-Slate Legendary Relic: first enemy hit each turn loses all Armor & takes 2x dmg!
+    // Zero-Day Rune-Slate & Siege Grapple-Chain on first hit this turn
     if (this.firstHitEnemyIdThisTurn === null) {
       this.firstHitEnemyIdThisTurn = enemy.id;
       if (this.skillRank('relic_runeslate_exploit') > 0) {
         enemy.armor = 0;
         this.spawnFloat(enemy.x, enemy.y - 42, 'FIREWALL BREACHED!', '#38bdf8', 1.15, true);
+      }
+      const grapple = this.skillRank('siege_grapple');
+      if (hero.heroId === 'harv' && grapple > 0) {
+        const pulled = this.findNearestEnemies(enemy.x, enemy.y, 1 + grapple, enemy.id);
+        for (const p of pulled) {
+          const d = norm({ x: enemy.x - p.x, y: enemy.y - p.y });
+          p.vx += d.x * 620;
+          p.vy += d.y * 620;
+          this.spawnLightning(hero.x, hero.y, p.x, p.y, '#fbbf24');
+        }
       }
     }
 
@@ -2017,6 +2238,26 @@ export class HarvaisGame {
     // Viridian vulnerability
     if (enemy.pigment === 'viridian') {
       dmg *= 1.3;
+    }
+
+    // Ricochet Capacitor stored bounce charge
+    const capRank = this.skillRank('ricochet_capacitor');
+    if (capRank > 0 && this.run.ricochetChargeStacks > 0) {
+      const bonus = (0.16 + (capRank - 1) * 0.08) * this.run.ricochetChargeStacks;
+      dmg *= 1 + bonus;
+      this.run.ricochetChargeStacks = 0;
+    }
+
+    // Golden Gearbox economy scaling
+    const gearRank = this.skillRank('golden_gearbox');
+    if (gearRank > 0 && this.meta.cogs > 0) {
+      const pct = Math.min(1.2, Math.floor(this.meta.cogs / 5) * 0.01) * gearRank;
+      dmg *= 1 + pct;
+    }
+
+    // Crown-Breaker Piston vs Bosses & Elites
+    if (this.skillRank('relic_crown_breaker') > 0 && (enemy.isBoss || enemy.isElite)) {
+      dmg *= 1.45;
     }
 
     // Crit check
@@ -2094,6 +2335,15 @@ export class HarvaisGame {
         alpha: 0.45,
         seed: Math.floor(Math.random() * 99999),
       });
+
+      // Quantum Inkwell: Ais immediately triggers a bonus secondary pigment splash!
+      const qRank = this.skillRank('quantum_inkwell');
+      if (hero.heroId === 'ais' && qRank > 0 && enemy.active) {
+        const secondary: PigmentType = appliedPigment === 'crimson' ? 'cobalt' : 'crimson';
+        this.applyPigmentToEnemy(enemy, secondary, 1);
+        this.triggerPigmentReaction(enemy, hero, 0.75 * qRank, 'QUANTUM INK!');
+        this.applyPigmentToEnemy(enemy, appliedPigment, 1);
+      }
     }
 
     // Ais Chromatic Supernova every 3rd hit
@@ -2132,9 +2382,21 @@ export class HarvaisGame {
     enemy.pigment = null;
     enemy.pigmentStacks = 0;
 
+    this.run.reactionCountThisTurn++;
+    const siphonRank = this.skillRank('chromatic_siphon');
+    if (siphonRank > 0) {
+      this.run.partyShield += 4 * siphonRank;
+      this.healParty(2 * siphonRank);
+    }
+
+    const overpressure = this.skillRank('alchemist_overpressure');
     const cascadeRank = this.skillRank('chromatic_cascade');
     const stackBonus = 1 + (stacks - 1) * 0.5;
-    const potMult = this.getPigmentDamageMult() * extraMult * stackBonus * (1 + cascadeRank * 0.3);
+    const potMult =
+      this.getPigmentDamageMult() *
+      extraMult *
+      stackBonus *
+      (1 + cascadeRank * 0.3 + overpressure * 0.25);
     const info = PIGMENT_CATALOG[pigment];
 
     if (pigment === 'crimson') {
@@ -2213,6 +2475,19 @@ export class HarvaisGame {
         this.spawnParticles(t.x, t.y, 8, info.color, 60, 160, 'circle');
       }
     }
+
+    // Alchemist's Overpressure: every 2nd Pigment Reaction fires a bonus random Pigment Reaction!
+    if (
+      overpressure > 0 &&
+      enemy.active &&
+      overrideLabel !== 'OVERPRESSURE!' &&
+      this.run.reactionCountThisTurn % 2 === 0
+    ) {
+      const bonusTypes: PigmentType[] = ['crimson', 'cobalt', 'amber'];
+      const bonusPig = bonusTypes[Math.floor(Math.random() * bonusTypes.length)];
+      this.applyPigmentToEnemy(enemy, bonusPig, 1);
+      this.triggerPigmentReaction(enemy, hero, 0.85, 'OVERPRESSURE!');
+    }
   }
 
   private triggerChromaticNova(x: number, y: number, rank: number): void {
@@ -2273,19 +2548,26 @@ export class HarvaisGame {
       subtext
     );
 
-    // Check Sovereign Engine Phase 2 Overclock transition at 50% HP!
+    // Check Multi-Phase Boss transitions at 50% HP (Sovereign Engine & Eternal Archivist!)
     if (
-      enemy.archetype === 'sovereign_engine' &&
+      (enemy.archetype === 'sovereign_engine' || enemy.archetype === 'eternal_archivist') &&
       enemy.phase === 1 &&
       enemy.hp > 0 &&
       enemy.hp <= enemy.maxHp * 0.5
     ) {
       enemy.phase = 2;
-      enemy.armor += 25;
+      enemy.armor += enemy.archetype === 'eternal_archivist' ? 35 : 25;
       sfx.playExplosion();
       this.addShake(14);
-      this.spawnShockwave(enemy.x, enemy.y, 240, '#f97316', 7);
-      this.showBanner(t(this.meta.language, 'phase2Title'), t(this.meta.language, 'phase2Sub'));
+      this.spawnShockwave(enemy.x, enemy.y, 240, enemy.archetype === 'eternal_archivist' ? '#e879f9' : '#f97316', 7);
+      this.showBanner(
+        enemy.archetype === 'eternal_archivist'
+          ? t(this.meta.language, 'archivistPhase2Title')
+          : t(this.meta.language, 'phase2Title'),
+        enemy.archetype === 'eternal_archivist'
+          ? t(this.meta.language, 'archivistPhase2Sub')
+          : t(this.meta.language, 'phase2Sub')
+      );
       enemy.intent = computeEnemyIntent(enemy, this.heroes, this.run.ascension);
     }
 
@@ -2333,6 +2615,49 @@ export class HarvaisGame {
       }
     }
 
+    // Archivist's Prism-Lens Relic: enemy deaths spawn 2 homing Afterimages!
+    if (this.skillRank('relic_prism_lens') > 0 && this.afterimages.length < 14) {
+      const pig = this.getHero('ais')?.activePigment ?? 'cobalt';
+      for (let i = 0; i < 2; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        this.afterimages.push({
+          id: nextEntityId('lens'),
+          kind: 'afterimage',
+          x: enemy.x,
+          y: enemy.y,
+          vx: Math.cos(ang) * 840,
+          vy: Math.sin(ang) * 840,
+          radius: 10,
+          mass: 0.4,
+          restitution: 0.92,
+          friction: 0.004,
+          active: true,
+          bounces: 0,
+          maxBounces: 3,
+          teleportCooldown: 0,
+          laserCooldown: 0,
+          pigment: pig,
+          damage: Math.round(18 * this.getPigmentDamageMult()),
+          life: 1.1,
+          maxLife: 1.1,
+          hitIds: new Set<string>([enemy.id]),
+        });
+      }
+    }
+
+    // Track Secret Boss defeats!
+    if (
+      enemy.archetype === 'phantom_collector' ||
+      enemy.archetype === 'glitch_scribe' ||
+      enemy.archetype === 'gilded_automaton' ||
+      enemy.archetype === 'eternal_archivist'
+    ) {
+      if (!this.meta.secretBossesDefeated.includes(enemy.archetype)) {
+        this.meta.secretBossesDefeated.push(enemy.archetype);
+        saveMetaProgress(this.meta);
+      }
+    }
+
     if (this.run.inspectedEnemyId === enemy.id) {
       this.run.inspectedEnemyId = null;
     }
@@ -2347,6 +2672,18 @@ export class HarvaisGame {
       const blocked = Math.min(this.run.partyShield, remaining);
       this.run.partyShield -= blocked;
       remaining -= blocked;
+
+      // Mirror-Shield Chassis reflects blocked damage onto a random enemy!
+      const mirror = this.skillRank('mirror_shield');
+      if (mirror > 0 && blocked > 0) {
+        const alive = this.enemies.filter((e) => e.active);
+        if (alive.length > 0) {
+          const target = alive[Math.floor(Math.random() * alive.length)];
+          const reflectDmg = Math.round(blocked * (2.5 + (mirror - 1) * 1.0));
+          this.spawnLightning(270, 690, target.x, target.y, '#38bdf8');
+          this.dealDamageToEnemy(target, reflectDmg, '#7dd3fc', true, 'MIRROR SHIELD!');
+        }
+      }
     }
 
     if (remaining > 0) {
@@ -2356,6 +2693,27 @@ export class HarvaisGame {
       this.spawnFloat(270, 680, `-${remaining} HP`, '#ef4444', 1.2, true, sourceLabel);
     } else {
       this.spawnFloat(270, 680, 'SHIELD BLOCKED!', '#38bdf8', 1.0, false, sourceLabel);
+    }
+
+    // Phoenix Muffler Legendary: cheat death once per battle & scorch ALL enemies!
+    if (
+      this.run.partyHp <= 0 &&
+      !this.run.phoenixUsedThisBattle &&
+      this.skillRank('phoenix_exhaust') > 0
+    ) {
+      this.run.phoenixUsedThisBattle = true;
+      this.run.partyHp = Math.max(20, Math.round(this.run.partyMaxHp * 0.35));
+      sfx.playExplosion();
+      this.addShake(15);
+      this.spawnShockwave(270, 500, 340, '#f97316', 8);
+      this.spawnFloat(270, 610, '🔥 PHOENIX MUFFLER!', '#fde047', 1.35, true);
+      for (const e of this.enemies) {
+        if (e.active) {
+          this.dealDamageToEnemy(e, 95, '#fb923c', true, 'FIRESTORM');
+        }
+      }
+      this.emitUI();
+      return;
     }
 
     if (this.run.partyHp <= 0) {
@@ -2431,6 +2789,9 @@ export class HarvaisGame {
       // Advance interactive Tutorial steps smoothly
       if (this.run.tutorial.active) {
         this.advanceTutorialAfterTurn();
+      } else {
+        // Save mid-run checkpoint at start of every player turn!
+        this.persistActiveRun();
       }
 
       this.emitUI();
@@ -2512,8 +2873,8 @@ export class HarvaisGame {
         }
       }
       if (hit) this.damageParty(intent.damage, enemy.name);
-      // Algorithmancer blinks to a new tactical perch after firing!
-      if (enemy.archetype === 'algorithmancer') {
+      // Algorithmancer & Eternal Archivist blink to a new tactical perch after firing!
+      if (enemy.archetype === 'algorithmancer' || enemy.archetype === 'eternal_archivist') {
         enemy.x = clamp(120 + Math.random() * 300, 90, 450);
         enemy.y = clamp(190 + Math.random() * 140, 175, 340);
         this.spawnShockwave(enemy.x, enemy.y, 55, '#c084fc', 3);
@@ -2627,9 +2988,20 @@ export class HarvaisGame {
     let bonusCogs = 12 + this.run.stageIndex * 4;
     if (this.run.currentNodeType === 'elite') {
       bonusCogs *= 2;
+    } else if (this.run.currentNodeType === 'secret') {
+      bonusCogs = Math.round(bonusCogs * 2.4) + 30;
+      this.run.hasChromaticKey = true;
     }
     if (this.run.turnNumber <= par) {
       bonusCogs += 15;
+    }
+
+    if (this.run.currentNodeType === 'secret') {
+      this.showBanner(
+        t(this.meta.language, 'secretClearedTitle'),
+        t(this.meta.language, 'secretClearedSub', { cogs: bonusCogs })
+      );
+    } else if (this.run.turnNumber <= par) {
       this.showBanner(
         t(this.meta.language, 'arenaCleared'),
         t(this.meta.language, 'underPar', { turns: this.run.turnNumber, par, cogs: bonusCogs })
@@ -2658,24 +3030,44 @@ export class HarvaisGame {
       this.emitUI();
       return;
     }
-    // If Final Boss (Act 3 Boss) defeated -> Victory!
-    if (this.run.currentNodeType === 'boss' && this.run.actIndex >= 2) {
-      this.triggerVictory();
+    // If Secret Act IV Final Boss (The Eternal Archivist) defeated -> TRUE VICTORY!
+    if (this.run.currentNodeType === 'boss' && this.run.actIndex >= 3) {
+      this.triggerVictory(true);
+      return;
+    }
+    // If Act III Boss defeated WITHOUT Chromatic Key / Cycle III -> Standard Victory!
+    if (
+      this.run.currentNodeType === 'boss' &&
+      this.run.actIndex === 2 &&
+      !this.run.hasChromaticKey &&
+      this.meta.victories < 2
+    ) {
+      this.triggerVictory(false);
       return;
     }
 
-    const highRarity = this.run.currentNodeType === 'boss' || this.run.currentNodeType === 'elite';
+    const highRarity =
+      this.run.currentNodeType === 'boss' ||
+      this.run.currentNodeType === 'elite' ||
+      this.run.currentNodeType === 'secret';
     this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, highRarity);
     this.run.pendingPostDraftExit = true;
     this.run.screen = 'draft';
+    this.persistActiveRun();
     this.emitUI();
   }
 
-  private triggerVictory(): void {
+  private triggerVictory(defeatedSecretArchivist = false): void {
     sfx.playVictory();
+    clearActiveRunSnapshot();
+    this.savedRunPreview = null;
     this.run.screen = 'victory';
     this.meta.victories++;
-    const bonus = 50 + this.run.ascension * 15;
+    if (defeatedSecretArchivist) {
+      this.meta.trueVictories++;
+      this.run.secretActEntered = true;
+    }
+    const bonus = (defeatedSecretArchivist ? 120 : 50) + this.run.ascension * 15;
     this.run.cogsEarnedThisRun += bonus;
     this.meta.cogs += bonus;
 
@@ -2694,6 +3086,8 @@ export class HarvaisGame {
   private triggerDefeat(reason: string): void {
     if (this.run.screen === 'defeat') return;
     sfx.playDefeat();
+    clearActiveRunSnapshot();
+    this.savedRunPreview = null;
     this.run.screen = 'defeat';
     this.run.endReason = reason;
     saveMetaProgress(this.meta);
