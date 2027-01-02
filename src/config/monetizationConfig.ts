@@ -24,8 +24,8 @@ export const MONETIZATION_CONFIG = {
     rewardedId: 'ca-app-pub-3606852798817846/7612087934',
   },
   revenueCat: {
-    // Paste your RevenueCat Google Play public API key here (starts with "goog_")
-    androidApiKey: 'goog_REPLACE_WITH_YOUR_REVENUECAT_ANDROID_KEY',
+    // RevenueCat Google Play public SDK API key (HARVAIS — com.harvais.game)
+    androidApiKey: 'goog_EohWdxowPspnTOlpkQLcftOUphV',
     // Entitlement ID configured in RevenueCat dashboard
     entitlementId: 'remove_ads',
     // Fallback display price before Play Store fetches localized currency
