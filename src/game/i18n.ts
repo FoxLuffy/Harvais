@@ -192,6 +192,31 @@ const EN: Dict = {
   enterSecretAct: '🌌 BREACH SECRET ACT IV',
   trueVictoryTitle: 'TRUE VICTORY!',
   trueVictoryKicker: 'THE ETERNAL LOOP IS BROKEN',
+
+  // Highway to Hell & Achievements
+  realmModeBtn: '⚔ REALM CAMPAIGN',
+  hellModeBtn: '🔥 HIGHWAY TO HELL',
+  hellAct4Ready: 'Act IV: The Devil Ready!',
+  hellAct4Locked: 'Beat Hell Acts I–III to unlock Act IV',
+  hellActLabel: 'HELL ACT {num}',
+  hellAct4Label: '😈 HELL ACT IV',
+  enterHellAct4: '😈 ENTER THRONE OF BRIMSTONE',
+  devilPhase2Title: 'PHASE 2: APOCALYPSE OVERDRIVE!',
+  devilPhase2Sub: 'Lord Brimstone redlines his Infernal Chopper!',
+  finalEndingKicker: 'TRUE & FINAL ENDING',
+  finalEndingTitle: 'DEVIL DEFEATED!',
+  achBtn: 'Achievements',
+  achScreenTitle: 'ACHIEVEMENTS & UNLOCK HINTS',
+  achStorySection: 'Story Progression Achievements',
+  achTrickSection: 'Trick & Mastery Achievements',
+  achUnlockedBadge: 'UNLOCKED',
+  achLockedBadge: 'LOCKED',
+  achHintPrefix: 'Hint:',
+  achUnlocksPrefix: 'Unlocks Shop Relic:',
+  achUnlockedBanner: 'ACHIEVEMENT UNLOCKED',
+  achUnlockedSub: 'New Relic now purchasable in Forge & Palette!',
+  shopLockedByAch: 'Complete Achievement to unlock:',
+  viewAchHintsBtn: '🏆 View Achievement Hints',
 };
 
 const NL: Dict = {
@@ -384,6 +409,31 @@ const NL: Dict = {
   enterSecretAct: '🌌 BETREED GEHEIME AKTE IV',
   trueVictoryTitle: 'WARE OVERWINNING!',
   trueVictoryKicker: 'DE EEUWIGE LUS IS VERBROKEN',
+
+  // Highway to Hell & Achievements
+  realmModeBtn: '⚔ RIJKS-CAMPAGNE',
+  hellModeBtn: '🔥 SNELWEG NAAR DE HEL',
+  hellAct4Ready: 'Akte IV: De Duivel Open!',
+  hellAct4Locked: 'Versla Hel Aktes I–III voor Akte IV',
+  hellActLabel: 'HEL AKTE {num}',
+  hellAct4Label: '😈 HEL AKTE IV',
+  enterHellAct4: '😈 BETREED TROON VAN ZWAVEL',
+  devilPhase2Title: 'FASE 2: APOCALYPS-OVERDRIVE!',
+  devilPhase2Sub: 'Heer Zwavel jaagt zijn Helse Chopper in het rood!',
+  finalEndingKicker: 'WARE & DEFINITIEVE EINDE',
+  finalEndingTitle: 'DUIVEL VERSLAGEN!',
+  achBtn: 'Prestaties',
+  achScreenTitle: 'PRESTATIES & ONTGRENDEL-HINTS',
+  achStorySection: 'Verhaal-Prestaties',
+  achTrickSection: 'Truc- & Meesterschap-Prestaties',
+  achUnlockedBadge: 'VRIJGESPEELD',
+  achLockedBadge: 'VERGRENDELD',
+  achHintPrefix: 'Hint:',
+  achUnlocksPrefix: 'Ontgrendelt Winkelreliek:',
+  achUnlockedBanner: 'PRESTATIE BEHAALD',
+  achUnlockedSub: 'Nieuw Reliek nu te koop in Smidse & Palet!',
+  shopLockedByAch: 'Behaal Prestatie om vrij te spelen:',
+  viewAchHintsBtn: '🏆 Bekijk Prestatie-Hints',
 };
 
 const TABLES: Record<Language, Dict> = { en: EN, nl: NL };
@@ -680,6 +730,66 @@ export const SKILL_NL: Record<string, { name: string; description: string; flavo
     description: 'Chromatische Nabeelden doen ×2,0 schade, en elke gedode vijand wekt 2 doelzoekende Nabeelden op!',
     flavor: 'Breekt één nederlaag op in een kettingreactie.',
   },
+  relic_sovereign_supercharger: {
+    name: 'Soevereine Supercharger',
+    description: 'Beide helden krijgen +28% botsingsschade en +2 maximale stuiters tijdens de hele expeditie.',
+    flavor: 'Rechtstreeks van het koninklijke V-16 spruitstuk gesloopt.',
+  },
+  relic_molten_treads: {
+    name: 'Gesmolten Smeedbanden',
+    description: 'Harvs Verschroeide Uitlaat doet ×2,0 schade en laat gloeiende magmaplassen achter die 2× langer branden!',
+    flavor: 'Laat gloeiende bandensporen achter in massief basalt.',
+  },
+  relic_rift_stabilizer: {
+    name: 'Kloof-Stabilisator',
+    description: 'Teleporteren of stuiteren tegen Prisma-Pilaren ontketent een Astrale Puls (65 schade) en geeft +10 Schild.',
+    flavor: 'Houdt beide wielen stevig in minstens twee dimensies tegelijk.',
+  },
+  relic_chronicle_bookmark: {
+    name: 'Kroniek-Boekenlegger',
+    description: 'Begin elk gevecht met +25 Schild en krijg +10% kans op Kritieke Treffers op alle aanvallen.',
+    flavor: 'Precies gevouwen op de bladzijde waar de helden winnen.',
+  },
+  relic_brimstone_carburetor: {
+    name: 'Zwavel-Carburateur',
+    description: 'Harvs snelheidsschade schaalt ×1,55 hoger en bij elke lancering ontvlamt hij nabije vijanden voor 45 schade!',
+    flavor: 'Draait uitsluitend op 666-octaan zwaveldamp.',
+  },
+  relic_devils_pinkslip: {
+    name: 'Eigendomsbewijs van de Duivel',
+    description: 'Alle schade ×1,35, +20% Krit-kans, en elke Resonantie-Combo ontketent gratis een Chromatische Supernova!',
+    flavor: 'Getekend in zegellak, bloed en kleine lettertjes.',
+  },
+  relic_domino_crown: {
+    name: 'Flipperkeizer-Kroon',
+    description: 'Elke treffer bij een 5× Combo of hoger ontketent een schokgolf-explosie van 45 schade!',
+    flavor: 'Tilt-waarschuwingen zijn voor amateurs.',
+  },
+  relic_harmonic_tuning_fork: {
+    name: 'Harmonische Stemvork',
+    description: 'Resonantie-Combo’s geven BEIDE helden +35% snelheid, +14 Schild, en resetten hun stuiterteller naar 0!',
+    flavor: 'Klinkt precies in de toonsoort van gemotoriseerde chaos.',
+  },
+  relic_untouchable_halo: {
+    name: 'Onaantastbare Aureool',
+    description: 'Begin elke beurt met +18 Schild en doe +30% extra schade zolang je Team-HP vol is!',
+    flavor: 'Blinkend chroom, nul deuken.',
+  },
+  relic_anvil_walls: {
+    name: 'Aambeeld-Muren',
+    description: 'Vijandelijke Muurklappen doen ×2,5 schade en verbrijzelen 14 Pantser bij elke muurbotsing!',
+    flavor: 'De arenamuren zijn geüpgraded naar gietijzer.',
+  },
+  relic_prismatic_cauldron: {
+    name: 'Prismatische Ketel',
+    description: 'Elke Pigmentreactie besmeurt automatisch de dichtstbijzijnde onbeschilderde vijand met een Vluchtig Pigment!',
+    flavor: 'Raakt nooit leeg en blijft nooit binnen de lijntjes.',
+  },
+  relic_mint_press: {
+    name: 'Keizerlijke Muntpers',
+    description: 'Elke verslagen vijand levert +60% extra Ether-Tandwielen op en herstelt +3 Team-HP.',
+    flavor: 'Perst glimmende tandwielen rechtstreeks uit verslagen vijanden.',
+  },
 };
 
 export const STAGE_NL: Record<number, { biomeName: string; title: string; subtitle: string; stageLabel?: string }> = {
@@ -701,6 +811,18 @@ export const STAGE_NL: Record<number, { biomeName: string; title: string; subtit
   15: { biomeName: 'Geheime Kloof: Spookweg', title: 'De Spook-Tolinner', subtitle: 'Geheime Baas • Bewaakt Chromatische Sleutel!', stageLabel: '🌌 GEHEIM' },
   16: { biomeName: 'Geheime Kloof: Glitch-Kantlijn', title: 'De Glitch-Schrijver', subtitle: 'Geheime Baas • Bewaakt Chromatische Sleutel!', stageLabel: '🌌 GEHEIM' },
   17: { biomeName: 'Geheime Kloof: Gouden Kluis', title: 'De Vergulde Automaat', subtitle: 'Geheime Baas • Bewaakt Chromatische Sleutel!', stageLabel: '🌌 GEHEIM' },
+  18: { biomeName: 'De Zwavel-Snelweg', title: '666-Octaan Oprit', subtitle: 'Hellevuur-lasers & Zwavel-Imps' },
+  19: { biomeName: 'De Zwavel-Snelweg', title: 'Verschroeid Viaduct', subtitle: 'Dubbele zwavelbarricades & nitro-imps' },
+  20: { biomeName: 'De Zwavel-Snelweg', title: 'Cerberus, Driezuiger-Hond', subtitle: 'Wachter van de Zwavel-Afrit', stageLabel: '🔥 H1-BAAS' },
+  21: { biomeName: 'Het Obsidiaan Tol-Doolhof', title: 'Kleine-Lettertjes Labyrint', subtitle: 'Demonenportalen & Contract-Demonen' },
+  22: { biomeName: 'Het Obsidiaan Tol-Doolhof', title: 'Slinger-Auditzaal', subtitle: 'Zwaaiende obsidiaangewichten & schuldinners' },
+  23: { biomeName: 'Het Obsidiaan Tol-Doolhof', title: 'Mammon, Bewaker der Schulden', subtitle: '666% Rente per Beurt', stageLabel: '🔥 H2-BAAS' },
+  24: { biomeName: 'Oven van Negen Tandwielen', title: 'Negen-Tandwiel Smeltkroes', subtitle: 'Afgrond-Wachters & hellevuurgrachten' },
+  25: { biomeName: 'Oven van Negen Tandwielen', title: 'Ontstekingskamer', subtitle: 'Zwaaiende ketelkettingen & voorhoede' },
+  26: { biomeName: 'Oven van Negen Tandwielen', title: 'De Hellevaart-Belegeringsmotor', subtitle: '32-Cilinder Onderwereld-Locomotief', stageLabel: '🔥 H3-BAAS' },
+  27: { biomeName: 'Troon van Zwavel', title: 'Fluwelen Koord van de Hel', subtitle: 'Lijfwachten van Heer Zwavel' },
+  28: { biomeName: 'Troon van Zwavel', title: 'Zwavel Rode Loper', subtitle: 'Laatste warming-up voor de Duivel' },
+  29: { biomeName: 'Troon van Zwavel', title: 'Heer Zwavel — De Duivel', subtitle: 'Eindbaas van de Snelweg naar de Hel', stageLabel: '😈 DE DUIVEL' },
 };
 
 export const ENEMY_NL: Record<string, { name: string; lore: string }> = {
@@ -775,5 +897,41 @@ export const ENEMY_NL: Record<string, { name: string; lore: string }> = {
   gilded_automaton: {
     name: 'De Vergulde Automaat',
     lore: 'Massief gouden pantser gefinancierd door 900 jaar aan tolberekeningen.',
+  },
+  hell_imp: {
+    name: 'Zwavel Motor-Imp',
+    lore: 'Rijdt op een vlammende eenwieler zonder remmen en met oneindige verkeerswoede.',
+  },
+  sulfur_knight: {
+    name: 'Zwavel Snelweg-Ridder',
+    lore: 'Patrouilleert op de Zwavel-Snelweg en schrijft boetes in vloeibaar magma.',
+  },
+  cerberus_hound: {
+    name: 'Cerberus, Driezuiger-Hond',
+    lore: 'Drie opgevoerde uitlaatsnuiten, één verwoestende stormloop.',
+  },
+  contract_demon: {
+    name: 'Kleine-Lettertjes Demon',
+    lore: 'Vuurt bindende clausules af in vetgedrukte karmozijnrode laserstralen.',
+  },
+  cinder_drone: {
+    name: 'Sintelvleugel-Onderschepper',
+    lore: 'Gesmeed uit demonische lakzegels en opgevoerde sintels.',
+  },
+  mammon_warden: {
+    name: 'Mammon, Bewaker der Schulden',
+    lore: 'Rekent 666% samengestelde rente per beurt en teleporteert langs tolkluizen.',
+  },
+  abyssal_juggernaut: {
+    name: 'Afgrond Oven-Wachter',
+    lore: 'Zes ton gepunt obsidiaan aangedreven door pure onderwereldstoom.',
+  },
+  infernal_engine: {
+    name: 'De Hellevaart-Belegeringsmotor',
+    lore: 'De demonische grote broer van De Soevereine Motor—een 32-cilinder hellevuur-locomotief.',
+  },
+  the_devil: {
+    name: 'Heer Zwavel — De Duivel',
+    lore: 'Directeur van de Snelweg naar de Hel. Rijdt een vlammende Helse Chopper en verzamelt legendarische zielen.',
   },
 };

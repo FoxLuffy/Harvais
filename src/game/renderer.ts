@@ -313,6 +313,9 @@ export class ArenaRenderer {
     } else if (biome === 'scriptorium') {
       outerGrad.addColorStop(0, '#130b26');
       outerGrad.addColorStop(1, '#080514');
+    } else if (biome.startsWith('hell_')) {
+      outerGrad.addColorStop(0, '#2a090c');
+      outerGrad.addColorStop(1, '#120305');
     } else {
       outerGrad.addColorStop(0, '#1c1014');
       outerGrad.addColorStop(1, '#110a0d');
@@ -468,6 +471,69 @@ export class ArenaRenderer {
         ctx.stroke();
       }
       ctx.restore();
+    } else if (biome.startsWith('hell_')) {
+      // HIGHWAY TO HELL BIOMES (Freeway / Toll-Maze / Furnace / Throne of Brimstone)
+      const floorGrad = ctx.createLinearGradient(left, top, left, bottom);
+      if (biome === 'hell_throne') {
+        floorGrad.addColorStop(0, '#360a10');
+        floorGrad.addColorStop(0.5, '#24070b');
+        floorGrad.addColorStop(1, '#140305');
+      } else {
+        floorGrad.addColorStop(0, '#2b0e0e');
+        floorGrad.addColorStop(0.5, '#210a0a');
+        floorGrad.addColorStop(1, '#160607');
+      }
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(left, top, w, h);
+
+      // Hellfire lane streaks / obsidian floor grate
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.14 + Math.sin(time * 3) * 0.04})`;
+      ctx.lineWidth = biome === 'hell_freeway' ? 3 : 1.5;
+      if (biome === 'hell_freeway') {
+        ctx.setLineDash([28, 18]);
+        for (const lx of [175, 270, 365]) {
+          ctx.beginPath();
+          ctx.moveTo(lx, top + 12);
+          ctx.lineTo(lx, bottom - 12);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      } else {
+        for (let x = left; x <= right; x += 48) {
+          ctx.beginPath();
+          ctx.moveTo(x, top);
+          ctx.lineTo(x, bottom);
+          ctx.stroke();
+        }
+        for (let y = top; y <= bottom; y += 48) {
+          ctx.beginPath();
+          ctx.moveTo(left, y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+        }
+      }
+
+      // Throne of Brimstone / Nine Gears Infernal Sigil in Center
+      ctx.save();
+      ctx.translate(270, 464);
+      ctx.rotate(biome === 'hell_furnace' ? time * 0.35 : -time * 0.15);
+      ctx.strokeStyle = `rgba(249, 115, 22, ${0.22 + Math.sin(time * 4) * 0.06})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 128, 0, Math.PI * 2);
+      ctx.stroke();
+      // 5-point infernal gear star
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = (i * Math.PI * 4) / 5 - Math.PI / 2;
+        const px = Math.cos(a) * 110;
+        const py = Math.sin(a) * 110;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
     } else {
       // Citadel of the Iron Crown
       const floorGrad = ctx.createLinearGradient(left, top, left, bottom);
@@ -549,6 +615,10 @@ export class ArenaRenderer {
       borderGrad.addColorStop(0, '#e879f9');
       borderGrad.addColorStop(0.5, '#38bdf8');
       borderGrad.addColorStop(1, '#fde047');
+    } else if (biome.startsWith('hell_')) {
+      borderGrad.addColorStop(0, '#ef4444');
+      borderGrad.addColorStop(0.5, '#f97316');
+      borderGrad.addColorStop(1, '#fbbf24');
     } else {
       borderGrad.addColorStop(0.5, '#991b1b');
       borderGrad.addColorStop(1, '#fbbf24');
@@ -1615,6 +1685,16 @@ export class ArenaRenderer {
         ? '#701a75'
         : enemy.archetype === 'gilded_automaton'
         ? '#a16207'
+        : enemy.archetype === 'hell_imp' || enemy.archetype === 'cinder_drone'
+        ? '#b91c1c'
+        : enemy.archetype === 'sulfur_knight' || enemy.archetype === 'abyssal_juggernaut'
+        ? '#450a0a'
+        : enemy.archetype === 'contract_demon' || enemy.archetype === 'mammon_warden'
+        ? '#7c2d12'
+        : enemy.archetype === 'cerberus_hound' || enemy.archetype === 'infernal_engine'
+        ? '#991b1b'
+        : enemy.archetype === 'the_devil'
+        ? '#450a0a'
         : '#7f1d1d'; // sovereign_engine
 
     const rimColor = enemy.pigment
@@ -1942,6 +2022,103 @@ export class ArenaRenderer {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'hell_imp':
+      case 'cinder_drone': {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(-8, -6);
+        ctx.lineTo(-14, -14);
+        ctx.lineTo(-3, -10);
+        ctx.closePath();
+        ctx.moveTo(8, -6);
+        ctx.lineTo(14, -14);
+        ctx.lineTo(3, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(-4, 0, 2.5, 0, Math.PI * 2);
+        ctx.arc(4, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'sulfur_knight':
+      case 'abyssal_juggernaut':
+      case 'contract_demon': {
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.6;
+        ctx.strokeRect(-r * 0.48, -r * 0.48, r * 0.96, r * 0.96);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-8, -4, 16, 4);
+        break;
+      }
+      case 'cerberus_hound':
+      case 'mammon_warden':
+      case 'infernal_engine': {
+        ctx.save();
+        ctx.rotate(time * 1.8);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3.5;
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI * 2) / 6;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+          ctx.lineTo(Math.cos(a) * (r - 6), Math.sin(a) * (r - 6));
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'the_devil': {
+        // LORD BRIMSTONE — THE DEVIL: Giant curved horns, blazing crown & fiery core!
+        ctx.fillStyle = '#1f0909';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.5;
+        // Left & Right Curved Demon Horns
+        ctx.beginPath();
+        ctx.moveTo(-16, -8);
+        ctx.quadraticCurveTo(-38, -28, -22, -42);
+        ctx.quadraticCurveTo(-24, -22, -8, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(16, -8);
+        ctx.quadraticCurveTo(38, -28, 22, -42);
+        ctx.quadraticCurveTo(24, -22, 8, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Blazing Brimstone Core
+        const core = ctx.createRadialGradient(0, 0, 3, 0, 0, 24);
+        core.addColorStop(0, '#ffffff');
+        core.addColorStop(0.45, '#ef4444');
+        core.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(0, 2, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Glowing Slanted Devil Eyes
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(-12, -4);
+        ctx.lineTo(-4, 0);
+        ctx.lineTo(-10, 4);
+        ctx.closePath();
+        ctx.moveTo(12, -4);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(10, 4);
+        ctx.closePath();
         ctx.fill();
         break;
       }

@@ -302,6 +302,106 @@ export const ENEMY_TEMPLATES: Record<EnemyArchetype, EnemyTemplate> = {
     cogReward: 95,
     restitution: 0.82,
   },
+  // === HIGHWAY TO HELL: ACTS I–III + ACT IV (THE DEVIL) ===
+  hell_imp: {
+    name: 'Brimstone Biker-Imp',
+    lore: 'Rides a flaming unicycle with zero brakes and infinite road rage.',
+    radius: 18,
+    mass: 1.0,
+    hp: 92,
+    armor: 6,
+    isBoss: false,
+    cogReward: 15,
+    restitution: 0.96,
+  },
+  sulfur_knight: {
+    name: 'Sulfur Highway-Knight',
+    lore: 'Sworn patrolman of the Brimstone Freeway; issues tickets in magma.',
+    radius: 24,
+    mass: 2.3,
+    hp: 142,
+    armor: 20,
+    isBoss: false,
+    cogReward: 18,
+    restitution: 0.84,
+  },
+  cerberus_hound: {
+    name: 'Cerberus, Triple-Piston Hound',
+    lore: 'Three supercharged exhaust snouts, one catastrophic lane-charge.',
+    radius: 44,
+    mass: 5.5,
+    hp: 560,
+    armor: 42,
+    isBoss: true,
+    cogReward: 75,
+    restitution: 0.82,
+  },
+  contract_demon: {
+    name: 'Fine-Print Contract Demon',
+    lore: 'Fires binding clauses in bold crimson laser beams.',
+    radius: 22,
+    mass: 1.65,
+    hp: 155,
+    armor: 18,
+    isBoss: false,
+    cogReward: 20,
+    restitution: 0.88,
+  },
+  cinder_drone: {
+    name: 'Cinder-Wing Interceptor',
+    lore: 'Forged from demonic wax-seals and turbo-charged embers.',
+    radius: 19,
+    mass: 1.05,
+    hp: 112,
+    armor: 10,
+    isBoss: false,
+    cogReward: 18,
+    restitution: 0.96,
+  },
+  mammon_warden: {
+    name: 'Mammon, Warden of Debts',
+    lore: 'Charges 666% compound interest per turn and teleports across toll-vaults.',
+    radius: 44,
+    mass: 5.2,
+    hp: 680,
+    armor: 48,
+    isBoss: true,
+    cogReward: 95,
+    restitution: 0.84,
+  },
+  abyssal_juggernaut: {
+    name: 'Abyssal Furnace-Guard',
+    lore: 'Six tons of spiked obsidian fueled by pure underworld steam.',
+    radius: 26,
+    mass: 2.8,
+    hp: 188,
+    armor: 28,
+    isBoss: false,
+    cogReward: 24,
+    restitution: 0.8,
+  },
+  infernal_engine: {
+    name: 'The Infernal Siege-Engine',
+    lore: 'The Sovereign Engine’s demonic big brother—a 32-cylinder hellfire locomotive.',
+    radius: 49,
+    mass: 6.8,
+    hp: 860,
+    armor: 60,
+    isBoss: true,
+    cogReward: 130,
+    restitution: 0.8,
+  },
+  the_devil: {
+    name: 'Lord Brimstone — The Devil',
+    lore: 'CEO of the Highway to Hell. Rides a blazing Infernal Chopper and collects legendary souls.',
+    radius: 52,
+    mass: 7.2,
+    hp: 1080,
+    armor: 75,
+    isBoss: true,
+    cogReward: 250,
+    restitution: 0.86,
+  },
 };
 
 const AFFIX_LIST: EliteAffix[] = ['armored', 'volatile', 'swift', 'thorns'];
@@ -936,6 +1036,281 @@ export function computeEnemyIntent(
             width: 56,
             range: 780,
             description: `PHASE 2 UNBOUND — Infinite Scriptorium Beam for ${dmg} DMG!`,
+          };
+        }
+      }
+    }
+
+    // === HIGHWAY TO HELL INTENTS ===
+    case 'hell_imp':
+    case 'cinder_drone': {
+      const dmg = Math.round((enemy.archetype === 'hell_imp' ? 15 : 17) * dmgScale);
+      const destX = clamp(enemy.x + dir.x * 260, ARENA_BOUNDS.left + 28, ARENA_BOUNDS.right - 28);
+      const destY = clamp(enemy.y + dir.y * 260, ARENA_BOUNDS.top + 28, ARENA_BOUNDS.bottom - 28);
+      return {
+        type: 'charge_line',
+        damage: dmg,
+        targetX: destX,
+        targetY: destY,
+        angle,
+        width: 42,
+        description: `Blazing Hellfire Swoop across the lane for ${dmg} DMG!`,
+      };
+    }
+
+    case 'sulfur_knight':
+    case 'abyssal_juggernaut': {
+      const dmg = Math.round((enemy.archetype === 'sulfur_knight' ? 17 : 20) * dmgScale);
+      if (step % 2 === 0) {
+        return {
+          type: 'melee_cleave',
+          damage: dmg,
+          targetX: enemy.x,
+          targetY: enemy.y,
+          angle,
+          radius: 118,
+          description: `Brimstone Flail Sweep within 118px for ${dmg} DMG!`,
+        };
+      }
+      const destX = clamp(enemy.x + dir.x * 195, ARENA_BOUNDS.left + 35, ARENA_BOUNDS.right - 35);
+      const destY = clamp(enemy.y + dir.y * 195, ARENA_BOUNDS.top + 35, ARENA_BOUNDS.bottom - 35);
+      return {
+        type: 'charge_line',
+        damage: dmg + 2,
+        targetX: destX,
+        targetY: destY,
+        angle,
+        width: 58,
+        description: `Infernal Ramming Charge for ${dmg + 2} DMG!`,
+      };
+    }
+
+    case 'contract_demon': {
+      const dmg = Math.round(18 * dmgScale);
+      return {
+        type: 'laser_beam',
+        damage: dmg,
+        targetX: enemy.x + dir.x * 760,
+        targetY: enemy.y + dir.y * 760,
+        angle,
+        width: 36,
+        range: 760,
+        description: `Fires a Soul-Contract Laser Beam for ${dmg} DMG!`,
+      };
+    }
+
+    case 'cerberus_hound': {
+      const cycle = step % 3;
+      if (cycle === 0) {
+        const dmg = Math.round(20 * dmgScale);
+        const destX = clamp(enemy.x + dir.x * 290, ARENA_BOUNDS.left + 52, ARENA_BOUNDS.right - 52);
+        const destY = clamp(enemy.y + dir.y * 290, ARENA_BOUNDS.top + 52, ARENA_BOUNDS.bottom - 52);
+        return {
+          type: 'charge_line',
+          damage: dmg,
+          targetX: destX,
+          targetY: destY,
+          angle,
+          width: enemy.radius * 2 + 14,
+          description: `Triple-Piston Freeway Stampede for ${dmg} DMG!`,
+        };
+      } else if (cycle === 1) {
+        const dmg = Math.round(19 * dmgScale);
+        return {
+          type: 'overclock_nova',
+          damage: dmg,
+          targetX: enemy.x,
+          targetY: enemy.y,
+          angle,
+          radius: 170,
+          description: `Three-Headed Hellfire Howl! ${dmg} DMG within 170px!`,
+        };
+      } else {
+        return {
+          type: 'summon',
+          damage: 0,
+          targetX: clamp(enemy.x + (enemy.x > 270 ? -95 : 95), 75, 465),
+          targetY: clamp(enemy.y + 65, 190, 580),
+          angle,
+          radius: 36,
+          summonKind: 'hell_imp',
+          description: 'Reinforces +20 Armor & summons a Brimstone Biker-Imp!',
+        };
+      }
+    }
+
+    case 'mammon_warden': {
+      const cycle = step % 3;
+      if (cycle === 0) {
+        const dmg = Math.round(20 * dmgScale);
+        const cells = [
+          { x: clamp(target.x, 75, 465), y: clamp(target.y, 175, 760), r: 70 },
+          { x: 140, y: 500, r: 64 },
+          { x: 400, y: 500, r: 64 },
+        ];
+        return {
+          type: 'grid_strike',
+          damage: dmg,
+          targetX: target.x,
+          targetY: target.y,
+          angle,
+          gridCells: cells,
+          description: `Debt Collection Barrage across 3 hell-vault zones for ${dmg} DMG!`,
+        };
+      } else if (cycle === 1) {
+        const dmg = Math.round(21 * dmgScale);
+        return {
+          type: 'laser_beam',
+          damage: dmg,
+          targetX: enemy.x + dir.x * 760,
+          targetY: enemy.y + dir.y * 760,
+          angle,
+          width: 46,
+          range: 760,
+          description: `Obsidian Toll-Beam for ${dmg} DMG & warps across the maze!`,
+        };
+      } else {
+        return {
+          type: 'summon',
+          damage: 0,
+          targetX: clamp(enemy.x + (enemy.x < 270 ? 95 : -95), 75, 465),
+          targetY: clamp(enemy.y + 60, 190, 580),
+          angle,
+          radius: 36,
+          summonKind: 'cinder_drone',
+          description: 'Stacks +24 Gold-Obsidian Armor & launches a Cinder-Wing Drone!',
+        };
+      }
+    }
+
+    case 'infernal_engine': {
+      const cycle = step % 3;
+      const dmg = Math.round((enemy.phase >= 2 ? 23 : 20) * dmgScale);
+      if (cycle === 0) {
+        return {
+          type: 'overclock_nova',
+          damage: dmg,
+          targetX: enemy.x,
+          targetY: enemy.y,
+          angle,
+          radius: enemy.phase >= 2 ? 195 : 168,
+          description: `V-32 Hellfire Boiler Eruption for ${dmg} DMG!`,
+        };
+      } else if (cycle === 1) {
+        const cells = [
+          { x: clamp(target.x, 75, 465), y: clamp(target.y, 175, 760), r: 74 },
+          { x: 135, y: 580, r: 66 },
+          { x: 405, y: 580, r: 66 },
+          { x: 270, y: 390, r: 66 },
+        ];
+        return {
+          type: 'grid_strike',
+          damage: dmg,
+          targetX: target.x,
+          targetY: target.y,
+          angle,
+          gridCells: cells,
+          description: `Nine-Gear Mortar Rain across 4 zones for ${dmg} DMG!`,
+        };
+      } else {
+        return {
+          type: 'summon',
+          damage: 0,
+          targetX: clamp(enemy.x + (Math.random() > 0.5 ? 115 : -115), 80, 460),
+          targetY: clamp(enemy.y + 85, 220, 560),
+          angle,
+          radius: 36,
+          summonKind: 'shield_node',
+          description: 'Deploys an Infernal Aegis Pylon & stacks +24 Armor!',
+        };
+      }
+    }
+
+    case 'the_devil': {
+      const cycle = step % 3;
+      if (enemy.phase === 1) {
+        if (cycle === 0) {
+          const dmg = Math.round(22 * dmgScale);
+          const destX = clamp(enemy.x + dir.x * 305, ARENA_BOUNDS.left + 58, ARENA_BOUNDS.right - 58);
+          const destY = clamp(enemy.y + dir.y * 305, ARENA_BOUNDS.top + 58, ARENA_BOUNDS.bottom - 58);
+          return {
+            type: 'charge_line',
+            damage: dmg,
+            targetX: destX,
+            targetY: destY,
+            angle,
+            width: enemy.radius * 2 + 16,
+            description: `Phase 1 — Infernal Chopper Drift! Blazes across the arena for ${dmg} DMG!`,
+          };
+        } else if (cycle === 1) {
+          const dmg = Math.round(22 * dmgScale);
+          const cells = [
+            { x: clamp(target.x, 75, 465), y: clamp(target.y, 175, 760), r: 74 },
+            { x: 135, y: 455, r: 68 },
+            { x: 405, y: 455, r: 68 },
+          ];
+          return {
+            type: 'grid_strike',
+            damage: dmg,
+            targetX: target.x,
+            targetY: target.y,
+            angle,
+            gridCells: cells,
+            description: `Phase 1 — Brimstone Contract Seals! Detonates 3 zones for ${dmg} DMG!`,
+          };
+        } else {
+          return {
+            type: 'summon',
+            damage: 0,
+            targetX: clamp(enemy.x + (Math.random() > 0.5 ? 115 : -115), 80, 460),
+            targetY: clamp(enemy.y + 85, 220, 560),
+            angle,
+            radius: 36,
+            summonKind: 'contract_demon',
+            description: 'Phase 1 — Signs +28 Hell-Armor & summons a Contract Demon!',
+          };
+        }
+      } else {
+        // PHASE 2: APOCALYPSE OVERDRIVE!
+        if (cycle === 0) {
+          const dmg = Math.round(25 * dmgScale);
+          return {
+            type: 'overclock_nova',
+            damage: dmg,
+            targetX: enemy.x,
+            targetY: enemy.y,
+            angle,
+            radius: 205,
+            description: `PHASE 2 APOCALYPSE — Highway to Hell Supernova! ${dmg} DMG within 205px!`,
+          };
+        } else if (cycle === 1) {
+          const dmg = Math.round(24 * dmgScale);
+          return {
+            type: 'laser_beam',
+            damage: dmg,
+            targetX: enemy.x + dir.x * 780,
+            targetY: enemy.y + dir.y * 780,
+            angle,
+            width: 58,
+            range: 780,
+            description: `PHASE 2 APOCALYPSE — Brimstone Judgment Beam for ${dmg} DMG & hell-blinks!`,
+          };
+        } else {
+          const dmg = Math.round(24 * dmgScale);
+          const cells = [
+            { x: clamp(target.x, 75, 465), y: clamp(target.y, 175, 760), r: 76 },
+            { x: 130, y: 635, r: 68 },
+            { x: 410, y: 635, r: 68 },
+            { x: 270, y: 375, r: 72 },
+          ];
+          return {
+            type: 'grid_strike',
+            damage: dmg,
+            targetX: target.x,
+            targetY: target.y,
+            angle,
+            gridCells: cells,
+            description: `PHASE 2 APOCALYPSE — Final Toll Cataclysm across 4 zones for ${dmg} DMG!`,
           };
         }
       }

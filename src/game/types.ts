@@ -9,13 +9,25 @@ export type PigmentType = 'crimson' | 'cobalt' | 'amber' | 'viridian' | 'violet'
 
 export type EngineModId = 'siege_v2' | 'turbocharger' | 'ram_plow' | 'scorch_jet';
 
-export type BiomeId = 'turnpike' | 'bazaar' | 'citadel' | 'foundry' | 'scriptorium';
+export type WorldMode = 'realm' | 'hell';
+
+export type BiomeId =
+  | 'turnpike'
+  | 'bazaar'
+  | 'citadel'
+  | 'foundry'
+  | 'scriptorium'
+  | 'hell_freeway'
+  | 'hell_maze'
+  | 'hell_furnace'
+  | 'hell_throne';
 
 export type Language = 'en' | 'nl';
 
 export type GameScreen =
   | 'title'
   | 'forge'
+  | 'achievements'
   | 'world_map'
   | 'playing'
   | 'draft'
@@ -197,7 +209,16 @@ export type EnemyArchetype =
   | 'eternal_archivist'
   | 'phantom_collector'
   | 'glitch_scribe'
-  | 'gilded_automaton';
+  | 'gilded_automaton'
+  | 'hell_imp'
+  | 'sulfur_knight'
+  | 'cerberus_hound'
+  | 'contract_demon'
+  | 'cinder_drone'
+  | 'mammon_warden'
+  | 'abyssal_juggernaut'
+  | 'infernal_engine'
+  | 'the_devil';
 
 export type EnemyIntentType =
   | 'melee_cleave'
@@ -354,7 +375,17 @@ export interface SkillDef {
   flavor: string;
   maxStacks: number;
   unlockCost?: number; // If defined, must be unlocked in Forge & Palette first
+  requiredAchievement?: string; // If defined, only purchasable in Forge & Palette after unlocking this achievement!
   icon: string;
+}
+
+export interface AchievementDef {
+  id: string;
+  category: 'story' | 'trick';
+  icon: string;
+  title: Record<Language, string>;
+  hint: Record<Language, string>;
+  unlocksRelicId: string;
 }
 
 export interface RunSkillStack {
@@ -391,6 +422,11 @@ export interface MetaProgress {
   trueVictories: number;
   secretBossesDefeated: string[];
   discoveredBiomes: BiomeId[];
+  hellUnlocked: boolean;
+  hellAct4Unlocked: boolean;
+  devilDefeated: boolean;
+  selectedWorldMode: WorldMode;
+  achievements: string[];
 }
 
 export interface StageBlueprint {
@@ -483,6 +519,10 @@ export interface RunState {
   ricochetChargeStacks: number;
   reactionCountThisTurn: number;
   secretActEntered: boolean;
+  worldMode: WorldMode;
+  tookHpDamageThisBattle: boolean;
+  resonanceCountThisBattle: number;
+  pendingPostStoryAction?: 'victory_archivist' | 'victory_devil' | null;
   endReason?: string;
 }
 

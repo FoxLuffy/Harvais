@@ -207,6 +207,11 @@ export function createDefaultMeta(): MetaProgress {
     trueVictories: 0,
     secretBossesDefeated: [],
     discoveredBiomes: ['turnpike'],
+    hellUnlocked: false,
+    hellAct4Unlocked: false,
+    devilDefeated: false,
+    selectedWorldMode: 'realm',
+    achievements: [],
   };
 }
 
@@ -232,6 +237,8 @@ export function loadMetaProgress(): MetaProgress {
         Array.isArray(parsed.discoveredBiomes) && parsed.discoveredBiomes.length > 0
           ? parsed.discoveredBiomes
           : ['turnpike'],
+      achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+      selectedWorldMode: parsed.selectedWorldMode === 'hell' && parsed.hellUnlocked ? 'hell' : 'realm',
     };
   } catch {
     return createDefaultMeta();

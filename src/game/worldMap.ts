@@ -7,6 +7,7 @@ import type {
   MapNodeType,
   WorldMapAct,
   WorldMapNode,
+  WorldMode,
 } from './types';
 
 export const NODE_META: Record<
@@ -33,7 +34,17 @@ function pick<T>(arr: T[]): T {
  * - Act 2: Citadel of the Iron Crown
  * - Act 3 (Secret Act IV): The Astral Scriptorium!
  */
-export function chooseBiomeForAct(actIndex: number, victories: number): BiomeId {
+export function chooseBiomeForAct(
+  actIndex: number,
+  victories: number,
+  worldMode: WorldMode = 'realm'
+): BiomeId {
+  if (worldMode === 'hell') {
+    if (actIndex === 0) return 'hell_freeway';
+    if (actIndex === 1) return 'hell_maze';
+    if (actIndex === 2) return 'hell_furnace';
+    return 'hell_throne';
+  }
   if (actIndex === 0) return 'turnpike';
   if (actIndex === 1) {
     if (victories === 1) return 'foundry'; // Guarantee players see the brand-new Sunken Foundry on Cycle 1!
@@ -43,17 +54,16 @@ export function chooseBiomeForAct(actIndex: number, victories: number): BiomeId 
   return 'scriptorium';
 }
 
-/**
- * Generates a branching Peglin-style Act Map.
- * - Acts 0..2: 5-row DAG with a hidden Secret Rift node on Row 2 (center)!
- * - Act 3 (Secret Act IV: Astral Scriptorium): 3-row high-stakes cosmic finale -> Eternal Archivist!
- */
-export function generateActMap(actIndex: number, victories = 0): WorldMapAct {
-  const biome = chooseBiomeForAct(actIndex, victories);
-  const pfx = `a${actIndex}`;
+export function generateActMap(
+  actIndex: number,
+  victories = 0,
+  worldMode: WorldMode = 'realm'
+): WorldMapAct {
+  const biome = chooseBiomeForAct(actIndex, victories, worldMode);
+  const pfx = `${worldMode === 'hell' ? 'h' : 'a'}${actIndex}`;
 
   if (actIndex >= 3) {
-    // SECRET ACT IV: THE ASTRAL SCRIPTORIUM
+    // SECRET ACT IV (Astral Scriptorium) OR HELL ACT IV (Throne of Brimstone — THE DEVIL!)
     const secretNodes: WorldMapNode[] = [
       {
         id: `${pfx}_r0_0`,
@@ -102,7 +112,7 @@ export function generateActMap(actIndex: number, victories = 0): WorldMapAct {
     ];
     return {
       actIndex,
-      biome: 'scriptorium',
+      biome,
       nodes: secretNodes,
       currentNodeId: `${pfx}_r0_0`,
     };

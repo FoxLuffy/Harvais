@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx';
+import { ACHIEVEMENTS, getAchievementById } from '../game/achievements';
 import { getLocalizedIntentDescription } from '../game/entities';
 import type { HarvaisGame } from '../game/gameState';
 import {
@@ -76,6 +77,8 @@ export class UIOverlay {
       this.renderTitleScreen();
     } else if (screen === 'forge') {
       this.renderForgeScreen();
+    } else if (screen === 'achievements') {
+      this.renderAchievementsScreen();
     } else if (screen === 'world_map') {
       this.renderWorldMapScreen();
     } else if (screen === 'playing') {
@@ -145,10 +148,11 @@ export class UIOverlay {
     this.root.innerHTML = `
       <div class="modal-screen">
         <div class="hud-row">
-          <span class="mini-btn cog-pill">⚙ ${meta.cogs} ${t(lang, 'cogsLabel')}</span>
+          <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
           <div class="hud-actions">
+            <button class="mini-btn" id="btn-achievements">🏆 ${meta.achievements.length}/${ACHIEVEMENTS.length}</button>
             <button class="mini-btn" id="btn-prologue">📜 ${t(lang, 'storyPrologueBtn')}</button>
-            <button class="mini-btn" id="btn-settings">⚙️ ${t(lang, 'settings')}</button>
+            <button class="mini-btn" id="btn-settings">⚙️</button>
           </div>
         </div>
 
@@ -162,6 +166,30 @@ export class UIOverlay {
         </div>
 
         ${savedBannerHtml}
+
+        ${
+          meta.hellUnlocked
+            ? `
+              <div class="slate-box" style="border-color:#ef4444;background:rgba(69,10,10,0.45);padding:8px 10px;">
+                <div class="tab-row">
+                  <button class="tab-btn ${meta.selectedWorldMode === 'realm' ? 'active' : ''}" id="mode-realm">${t(lang, 'realmModeBtn')}</button>
+                  <button class="tab-btn ${meta.selectedWorldMode === 'hell' ? 'active' : ''}" id="mode-hell" style="${
+                    meta.selectedWorldMode === 'hell' ? 'border-color:#ef4444;color:#fecaca;background:rgba(185,28,28,0.45);' : ''
+                  }">${t(lang, 'hellModeBtn')}</button>
+                </div>
+                ${
+                  meta.selectedWorldMode === 'hell'
+                    ? `<div style="text-align:center;font-size:10px;font-weight:800;color:${
+                        meta.hellAct4Unlocked ? '#fde047' : '#fca5a5'
+                      };margin-top:5px;">${
+                        meta.hellAct4Unlocked ? `😈 ${t(lang, 'hellAct4Ready')}` : `🔥 ${t(lang, 'hellAct4Locked')}`
+                      }</div>`
+                    : ''
+                }
+              </div>
+            `
+            : ''
+        }
 
         <div class="duo-grid">
           <div class="slate-box">
@@ -217,6 +245,15 @@ export class UIOverlay {
         this.game.abandonSavedRun();
       }
     });
+    this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
+      this.game.openScreen('achievements')
+    );
+    this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
+      this.game.setWorldMode('realm')
+    );
+    this.root.querySelector('#mode-hell')?.addEventListener('click', () =>
+      this.game.setWorldMode('hell')
+    );
     this.root.querySelector('#btn-settings')?.addEventListener('click', () => {
       sfx.unlock();
       sfx.playUiClick();
@@ -484,14 +521,26 @@ export class UIOverlay {
         .map((raw) => {
           const r = this.locSkill(raw);
           const unlocked = meta.unlockedRelics.includes(r.id);
+          const reqAch = r.requiredAchievement ? getAchievementById(r.requiredAchievement) : undefined;
+          const achDone = !reqAch || meta.achievements.includes(reqAch.id);
           return `
-            <div class="shop-item">
+            <div class="shop-item" style="${!achDone ? 'opacity:0.75;border-style:dashed;' : ''}">
               <div class="shop-info">
-                <div class="s-name" style="color:#fde08d;">${r.icon} ${r.name}</div>
-                <div class="s-desc">${r.description}</div>
+                <div class="s-name" style="color:${achDone ? '#fde08d' : '#94a3b8'};">
+                  ${achDone ? r.icon : '🔒'} ${r.name}
+                </div>
+                <div class="s-desc">
+                  ${
+                    achDone
+                      ? r.description
+                      : `<span style="color:#f0abfc;">${t(lang, 'shopLockedByAch')} <b>${reqAch!.title[lang]}</b> — ${reqAch!.hint[lang]}</span>`
+                  }
+                </div>
               </div>
               ${
-                unlocked
+                !achDone
+                  ? `<button class="buy-btn" disabled>🔒</button>`
+                  : unlocked
                   ? `<button class="buy-btn equipped" disabled>${t(lang, 'inPool')}</button>`
                   : `<button class="buy-btn" data-buy-relic="${r.id}" ${
                       meta.cogs < (r.unlockCost ?? 0) ? 'disabled' : ''
@@ -504,7 +553,9 @@ export class UIOverlay {
 
       specialtyHtml = `
         <div class="shop-section-title">${t(lang, 'aisPigments')}</div>${pigmentsHtml}
-        <div class="shop-section-title">${t(lang, 'legendaryRelics')}</div>${relicsHtml}
+        <div class="shop-section-title">${t(lang, 'legendaryRelics')}</div>
+        <button class="mini-btn" id="btn-forge-ach" style="justify-content:center;padding:7px;border-color:#c084fc;color:#f0abfc;">${t(lang, 'viewAchHintsBtn')} (${meta.achievements.length}/${ACHIEVEMENTS.length})</button>
+        ${relicsHtml}
       `;
     }
 
@@ -531,6 +582,9 @@ export class UIOverlay {
 
     this.root.querySelector('#btn-back')?.addEventListener('click', () =>
       this.game.openScreen('title')
+    );
+    this.root.querySelector('#btn-forge-ach')?.addEventListener('click', () =>
+      this.game.openScreen('achievements')
     );
     this.root.querySelector('#tab-forge')?.addEventListener('click', () => {
       sfx.playUiClick();
@@ -613,7 +667,8 @@ export class UIOverlay {
       btn.addEventListener('click', () => {
         const id = btn.dataset.buyRelic!;
         const relic = getSkillById(id);
-        if (relic?.unlockCost && meta.cogs >= relic.unlockCost && !meta.unlockedRelics.includes(id)) {
+        const achOk = !relic?.requiredAchievement || meta.achievements.includes(relic.requiredAchievement);
+        if (relic?.unlockCost && achOk && meta.cogs >= relic.unlockCost && !meta.unlockedRelics.includes(id)) {
           meta.cogs -= relic.unlockCost;
           meta.unlockedRelics.push(id);
           saveMetaProgress(meta);
@@ -621,6 +676,85 @@ export class UIOverlay {
           this.render();
         }
       });
+    });
+  }
+
+  // =========================================================
+  // ACHIEVEMENTS & RELIC UNLOCK HINTS SCREEN
+  // =========================================================
+
+  private renderAchievementsScreen(): void {
+    const lang = this.lang();
+    const { meta } = this.game;
+
+    const renderGroup = (category: 'story' | 'trick') =>
+      ACHIEVEMENTS.filter((a) => a.category === category)
+        .map((a) => {
+          const done = meta.achievements.includes(a.id);
+          const rawRelic = getSkillById(a.unlocksRelicId);
+          const locRelic = rawRelic ? this.locSkill(rawRelic) : null;
+          const ownedInShop = rawRelic ? meta.unlockedRelics.includes(rawRelic.id) : false;
+          return `
+            <div class="slate-box" style="border-color:${done ? '#34d399' : 'rgba(148,163,184,0.35)'};background:${
+            done ? 'rgba(6,78,59,0.28)' : 'var(--slate-card)'
+          };">
+              <div class="hud-row">
+                <span style="font-weight:900;font-size:13px;color:${done ? '#86efac' : '#fde08d'};">
+                  ${a.icon} ${a.title[lang]}
+                </span>
+                <span class="badge ${done ? 'rare' : 'common'}" style="${
+            done ? 'background:#059669;color:#ecfdf5;' : ''
+          }">
+                  ${done ? `✓ ${t(lang, 'achUnlockedBadge')}` : `🔒 ${t(lang, 'achLockedBadge')}`}
+                </span>
+              </div>
+              <p style="margin-top:4px;color:#e2e8f0;">
+                <b>${t(lang, 'achHintPrefix')}</b> ${a.hint[lang]}
+              </p>
+              ${
+                locRelic
+                  ? `<p style="margin-top:4px;color:#fcd34d;font-weight:700;">
+                      ${t(lang, 'achUnlocksPrefix')} ${locRelic.icon} ${locRelic.name} ${
+                      ownedInShop ? `(${t(lang, 'inPool')})` : done ? `(⚙ ${locRelic.unlockCost})` : ''
+                    }
+                    </p>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+
+    this.root.innerHTML = `
+      <div class="modal-screen">
+        <div class="hud-row">
+          <button class="mini-btn" id="btn-ach-back">← ${t(lang, 'back')}</button>
+          <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:14px;">🏆 ${t(lang, 'achScreenTitle')}</span>
+          <span class="mini-btn cog-pill">${meta.achievements.length}/${ACHIEVEMENTS.length}</span>
+        </div>
+
+        <div class="shop-section-title">📖 ${t(lang, 'achStorySection')}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${renderGroup('story')}
+        </div>
+
+        <div class="shop-section-title">🎯 ${t(lang, 'achTrickSection')}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${renderGroup('trick')}
+        </div>
+
+        <button class="secondary-cta" id="btn-ach-forge" style="margin-top:6px;">
+          ⚒ ${t(lang, 'forgePaletteBtn')} (⚙ ${meta.cogs})
+        </button>
+      </div>
+    `;
+
+    this.root.querySelector('#btn-ach-back')?.addEventListener('click', () =>
+      this.game.openScreen('title')
+    );
+    this.root.querySelector('#btn-ach-forge')?.addEventListener('click', () => {
+      this.forgeTab = 'palette';
+      this.game.openScreen('forge');
     });
   }
 
@@ -891,6 +1025,15 @@ export class UIOverlay {
     this.root.querySelector('#btn-ais')?.addEventListener('click', () =>
       this.game.selectHero('ais')
     );
+    this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
+      this.game.openScreen('achievements')
+    );
+    this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
+      this.game.setWorldMode('realm')
+    );
+    this.root.querySelector('#mode-hell')?.addEventListener('click', () =>
+      this.game.setWorldMode('hell')
+    );
     this.root.querySelector('#btn-settings')?.addEventListener('click', () => {
       sfx.playUiClick();
       this.showSettingsModal = true;
@@ -965,6 +1108,10 @@ export class UIOverlay {
       foundry: { en: 'The Sunken Foundry', nl: 'De Verzonken Gieterij' },
       citadel: { en: 'Citadel of the Iron Crown', nl: 'Citadel van de IJzeren Kroon' },
       scriptorium: { en: 'The Astral Scriptorium', nl: 'Het Astraal Scriptorium' },
+      hell_freeway: { en: 'The Brimstone Freeway', nl: 'De Zwavel-Snelweg' },
+      hell_maze: { en: 'The Obsidian Toll-Maze', nl: 'Het Obsidiaan Tol-Doolhof' },
+      hell_furnace: { en: 'Furnace of Nine Gears', nl: 'Oven van Negen Tandwielen' },
+      hell_throne: { en: 'Throne of Brimstone', nl: 'Troon van Zwavel' },
     };
 
     const maxRow = Math.max(...map.nodes.map((n) => n.row), 1);
@@ -1011,12 +1158,19 @@ export class UIOverlay {
       })
       .join('');
 
+    const actBadge =
+      run.worldMode === 'hell'
+        ? run.actIndex >= 3
+          ? t(lang, 'hellAct4Label')
+          : `🔥 ${t(lang, 'hellActLabel', { num: run.actIndex + 1 })}`
+        : run.actIndex >= 3
+        ? `🌌 ${t(lang, 'secretActLabel')}`
+        : t(lang, 'actLabel', { num: run.actIndex + 1 });
+
     this.root.innerHTML = `
       <div class="modal-screen">
         <div class="hud-row">
-          <span class="stage-pill">${
-            run.actIndex >= 3 ? `🌌 ${t(lang, 'secretActLabel')}` : t(lang, 'actLabel', { num: run.actIndex + 1 })
-          }</span>
+          <span class="stage-pill">${actBadge}</span>
           <span style="font-family:Georgia,serif;font-weight:900;color:#fde08d;font-size:14px;">${t(lang, 'worldMapTitle')}</span>
           <span class="mini-btn cog-pill">⚙ ${meta.cogs}</span>
         </div>
@@ -1038,7 +1192,9 @@ export class UIOverlay {
             isFreshActEntry
               ? `<button class="primary-cta" id="btn-start-act">${
                   run.actIndex >= 3
-                    ? t(lang, 'enterSecretAct')
+                    ? run.worldMode === 'hell'
+                      ? t(lang, 'enterHellAct4')
+                      : t(lang, 'enterSecretAct')
                     : `⚔ ${t(lang, 'mapNextAct', { num: run.actIndex + 1 })}`
                 }</button>`
               : `<button class="secondary-cta" id="btn-close-map">← ${t(lang, 'mapClose')}</button>`
@@ -1282,19 +1438,30 @@ export class UIOverlay {
     const stageLabel = nlStage?.stageLabel ?? this.game.currentStage.stageLabel;
     const stageTitle = nlStage?.title ?? this.game.currentStage.title;
     const isTrueWin = victory && run.secretActEntered;
-    const epilogue = victory ? getVictoryEpilogue(meta.victories, isTrueWin)[lang] : null;
+    const isDevilWin = victory && run.worldMode === 'hell' && run.actIndex >= 3;
+    const epilogue = victory
+      ? getVictoryEpilogue(meta.victories, isTrueWin, run.worldMode, isDevilWin)[lang]
+      : null;
 
     this.root.innerHTML = `
       <div class="modal-screen" style="justify-content:center;text-align:center;">
         <div class="title-kicker">${
-          isTrueWin
+          isDevilWin
+            ? `😈 ${t(lang, 'finalEndingKicker')}`
+            : isTrueWin
             ? `🌌 ${t(lang, 'trueVictoryKicker')}`
             : victory
             ? `👑 ${t(lang, 'victoryKicker')}`
             : `⚙ ${t(lang, 'defeatKicker')}`
         }</div>
         <div class="title-logo" style="font-size:32px;">${
-          isTrueWin ? t(lang, 'trueVictoryTitle') : victory ? t(lang, 'victoryTitle') : t(lang, 'defeatTitle')
+          isDevilWin
+            ? t(lang, 'finalEndingTitle')
+            : isTrueWin
+            ? t(lang, 'trueVictoryTitle')
+            : victory
+            ? t(lang, 'victoryTitle')
+            : t(lang, 'defeatTitle')
         }</div>
         <div class="title-tagline">
           ${

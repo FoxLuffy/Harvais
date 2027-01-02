@@ -17,6 +17,7 @@ import type {
   TeleportEvent,
   WallHitEvent,
 } from '../engine/physics';
+import { getAchievementById } from './achievements';
 import { computeEnemyIntent, createEnemy, createHeroes, nextEntityId } from './entities';
 import { rollWorldEvent } from './events';
 import { SKILL_NL, STAGE_NL, t } from './i18n';
@@ -40,7 +41,12 @@ import {
 } from './meta';
 import { ArenaRenderer } from './renderer';
 import { getSkillById, rollDraftChoices, SKILL_POOL } from './skills';
-import { getPrologueForVictories, STAGE_STORIES } from './story';
+import {
+  DEVIL_INVITATION_CUTSCENE,
+  DEVIL_TRUE_FINAL_ENDING_CUTSCENE,
+  getPrologueForVictories,
+  STAGE_STORIES,
+} from './story';
 import type {
   AfterimageEntity,
   ArenaObstacle,
@@ -67,6 +73,7 @@ import type {
   StorySequence,
   TrajectoryResult,
   Vec2,
+  WorldMode,
 } from './types';
 import {
   buildExitArenaPegsAndOrbs,
@@ -221,6 +228,10 @@ export class HarvaisGame {
       ricochetChargeStacks: 0,
       reactionCountThisTurn: 0,
       secretActEntered: false,
+      worldMode: this.meta.selectedWorldMode ?? 'realm',
+      tookHpDamageThisBattle: false,
+      resonanceCountThisBattle: 0,
+      pendingPostStoryAction: null,
     };
   }
 
@@ -374,25 +385,70 @@ export class HarvaisGame {
     this.emitUI();
   }
 
+  public setWorldMode(mode: WorldMode): void {
+    if (mode === 'hell' && !this.meta.hellUnlocked) return;
+    if (this.meta.selectedWorldMode === mode) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    this.meta.selectedWorldMode = mode;
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  public unlockAchievement(achievementId: string): void {
+    if (this.run.tutorial.active) return;
+    if (this.meta.achievements.includes(achievementId)) return;
+    const def = getAchievementById(achievementId);
+    if (!def) return;
+    this.meta.achievements.push(achievementId);
+    saveMetaProgress(this.meta);
+    sfx.playStageClear();
+    const lang = this.meta.language;
+    this.showBanner(
+      `🏆 ${t(lang, 'achUnlockedBanner')}: ${def.title[lang]}`,
+      t(lang, 'achUnlockedSub')
+    );
+    this.emitUI();
+  }
+
+  private checkCogAchievement(): void {
+    if (this.meta.cogs >= 250) {
+      this.unlockAchievement('ach_cog_baron');
+    }
+  }
+
   public advanceStory(): void {
     if (!this.run.activeStory) return;
     sfx.unlock();
     sfx.playUiClick();
     if (this.run.storyLineIndex + 1 < this.run.activeStory.lines.length) {
       this.run.storyLineIndex++;
+      this.emitUI();
     } else {
-      this.run.activeStory = null;
-      this.run.storyLineIndex = 0;
+      this.finishActiveStory();
     }
-    this.emitUI();
   }
 
   public skipStory(): void {
     if (!this.run.activeStory) return;
     sfx.unlock();
     sfx.playUiClick();
+    this.finishActiveStory();
+  }
+
+  private finishActiveStory(): void {
     this.run.activeStory = null;
     this.run.storyLineIndex = 0;
+    const postAction = this.run.pendingPostStoryAction;
+    this.run.pendingPostStoryAction = null;
+    if (postAction === 'victory_archivist') {
+      this.finalizeVictory(true, false);
+      return;
+    }
+    if (postAction === 'victory_devil') {
+      this.finalizeVictory(true, true);
+      return;
+    }
     this.emitUI();
   }
 
@@ -418,19 +474,23 @@ export class HarvaisGame {
     this.run = this.createInitialRunState();
     this.run.screen = 'playing';
     this.run.ascension = this.meta.selectedAscension;
+    this.run.worldMode = this.meta.hellUnlocked ? this.meta.selectedWorldMode : 'realm';
     this.run.actIndex = 0;
-    this.run.worldMap = generateActMap(0, this.meta.victories);
+    this.run.worldMap = generateActMap(0, this.meta.victories, this.run.worldMode);
     this.run.currentNodeType = 'combat';
     // Cycle 3+ (2+ victories) starts with the Chromatic Key resonating in Ais's palette!
-    this.run.hasChromaticKey = this.meta.victories >= 2;
+    this.run.hasChromaticKey = this.run.worldMode === 'realm' && this.meta.victories >= 2;
 
     const { harv, ais } = createHeroes(this.meta);
     this.heroes = [harv, ais];
-    this.loadStage(0, false, false);
+    const startStageIdx = getStageIndexForBiomeVariant(this.run.worldMap.biome, 0);
+    this.loadStage(startStageIdx, false, false);
 
     if (this.meta.showStory) {
       const seq =
-        isFirstRun || this.meta.victories >= 1
+        this.run.worldMode === 'hell'
+          ? STAGE_STORIES[18]
+          : isFirstRun || this.meta.victories >= 1
           ? getPrologueForVictories(this.meta.victories)
           : STAGE_STORIES[0];
       if (seq) {
@@ -588,18 +648,40 @@ export class HarvaisGame {
     this.run.skills[skillId] = (this.run.skills[skillId] ?? 0) + 1;
     this.run.draftChoices = [];
 
-    // Boss defeated? Advance to next Act World Map, Secret Act IV, or Victory!
+    // Boss defeated? Advance to next Act World Map, Act IV, or Victory!
     if (this.run.currentNodeType === 'boss') {
       if (this.run.actIndex >= 3) {
-        this.triggerVictory(true);
+        this.triggerVictory(true, this.run.worldMode === 'hell');
         return;
       }
       if (this.run.actIndex === 2) {
-        // Check if Secret Act IV (The Astral Scriptorium) unlocks!
+        if (this.run.worldMode === 'hell') {
+          // Beating Hell Acts I-III unlocks Hell Act IV (Throne of Brimstone — The Devil)!
+          // If already unlocked (or carrying a Chromatic Key), march straight into Hell Act IV!
+          if (this.meta.hellAct4Unlocked || this.run.hasChromaticKey) {
+            this.meta.hellAct4Unlocked = true;
+            saveMetaProgress(this.meta);
+            this.run.actIndex = 3;
+            this.run.secretActEntered = true;
+            this.run.worldMap = generateActMap(3, this.meta.victories, 'hell');
+            this.run.currentNodeType = 'combat';
+            this.run.screen = 'world_map';
+            this.mapReturnScreen = 'playing';
+            this.persistActiveRun();
+            this.emitUI();
+            return;
+          }
+          // First Hell 3-Act Victory unlocks Hell Act IV for future runs!
+          this.meta.hellAct4Unlocked = true;
+          saveMetaProgress(this.meta);
+          this.triggerVictory(false, false);
+          return;
+        }
+        // Realm Campaign: Check if Secret Act IV (The Astral Scriptorium) unlocks!
         if (this.run.hasChromaticKey || this.meta.victories >= 2) {
           this.run.actIndex = 3;
           this.run.secretActEntered = true;
-          this.run.worldMap = generateActMap(3, this.meta.victories);
+          this.run.worldMap = generateActMap(3, this.meta.victories, 'realm');
           this.run.currentNodeType = 'combat';
           this.run.screen = 'world_map';
           this.mapReturnScreen = 'playing';
@@ -607,11 +689,11 @@ export class HarvaisGame {
           this.emitUI();
           return;
         }
-        this.triggerVictory(false);
+        this.triggerVictory(false, false);
         return;
       }
       this.run.actIndex++;
-      this.run.worldMap = generateActMap(this.run.actIndex, this.meta.victories);
+      this.run.worldMap = generateActMap(this.run.actIndex, this.meta.victories, this.run.worldMode);
       this.run.currentNodeType = 'combat';
       this.run.screen = 'world_map';
       this.mapReturnScreen = 'playing';
@@ -974,8 +1056,15 @@ export class HarvaisGame {
     this.run.phoenixUsedThisBattle = false;
     this.run.ricochetChargeStacks = 0;
     this.run.reactionCountThisTurn = 0;
+    this.run.tookHpDamageThisBattle = false;
+    this.run.resonanceCountThisBattle = 0;
     this.exitGates = [];
     this.bonusOrbs = [];
+
+    // Chronicle Bookmark: start every battle with +25 Shield!
+    if (this.skillRank('relic_chronicle_bookmark') > 0) {
+      this.run.partyShield += 25;
+    }
 
     this.currentStage = cloneStageBlueprint(stageIndex);
     this.obstacles = this.currentStage.obstacles;
@@ -1009,16 +1098,26 @@ export class HarvaisGame {
       ais.active = true;
     }
 
-    // Spawn enemies + Ascension / Elite node promotions
+    // Spawn enemies + Ascension / Elite / Highway to Hell scaling
     const asc = getAscensionMultipliers(this.run.ascension);
-    let elitePromotions = asc.extraElites + (isEliteNode ? 2 : 0);
+    const isHell = this.run.worldMode === 'hell';
+    let elitePromotions = asc.extraElites + (isEliteNode ? 2 : 0) + (isHell ? 1 : 0);
     this.enemies = this.currentStage.spawns.map((s) => {
       let makeElite = Boolean(s.isElite);
       if (!makeElite && elitePromotions > 0 && !this.currentStage.isBoss) {
         makeElite = true;
         elitePromotions--;
       }
-      return createEnemy(s.archetype, s.x, s.y, this.run.ascension, makeElite, this.heroes);
+      const enemy = createEnemy(s.archetype, s.x, s.y, this.run.ascension, makeElite, this.heroes);
+      if (isHell) {
+        // Highway to Hell is noticeably tougher than the standard Realm!
+        enemy.maxHp = Math.round(enemy.maxHp * 1.24);
+        enemy.hp = enemy.maxHp;
+        if (enemy.intent.damage > 0) {
+          enemy.intent.damage = Math.round(enemy.intent.damage * 1.18);
+        }
+      }
+      return enemy;
     });
 
     // Ascension 9+ adds a guard add on boss arenas
@@ -1054,6 +1153,9 @@ export class HarvaisGame {
     if (aegis > 0) {
       const gain = 10 + (aegis - 1) * 8;
       this.run.partyShield = Math.max(this.run.partyShield, gain);
+    }
+    if (this.skillRank('relic_untouchable_halo') > 0) {
+      this.run.partyShield += 18;
     }
 
     // Tick Harv's coated turns
@@ -1459,6 +1561,7 @@ export class HarvaisGame {
     this.launchElapsed = 0;
     this.run.inspectedEnemyId = null;
 
+    const supercharger = this.skillRank('relic_sovereign_supercharger');
     for (const h of this.heroes) {
       h.bounces = 0;
       h.wasLaunchedThisTurn = h.heroId === hero.heroId;
@@ -1470,7 +1573,18 @@ export class HarvaisGame {
         (h.heroId === 'harv'
           ? 7 + (ENGINE_MOD_CATALOG[this.meta.selectedEngineMod]?.bounceBonus ?? 0)
           : 11 + pigmentBombard * 2) +
-        flywheel * 4;
+        flywheel * 4 +
+        supercharger * 2;
+    }
+
+    // Brimstone Carburetor: launching Harv ignites nearby enemies for 45 Hellfire DMG!
+    if (hero.heroId === 'harv' && this.skillRank('relic_brimstone_carburetor') > 0) {
+      this.spawnShockwave(hero.x, hero.y, 185, '#f97316', 5);
+      for (const e of this.enemies) {
+        if (e.active && dist(hero.x, hero.y, e.x, e.y) <= 185 + e.radius) {
+          this.dealDamageToEnemy(e, 45, '#fb923c', true, 'HELLFIRE LAUNCH!');
+        }
+      }
     }
 
     let speedMult = 1 + doubleShift * 0.22;
@@ -1659,17 +1773,19 @@ export class HarvaisGame {
           // Spawn Harv's Scorched Exhaust Trail!
           const mod = ENGINE_MOD_CATALOG[this.meta.selectedEngineMod] ?? ENGINE_MOD_CATALOG.siege_v2;
           const furnace = this.skillRank('exhaust_furnace');
+          const molten = this.skillRank('relic_molten_treads') > 0 ? 2.0 : 1.0;
           const exhaustDmg = Math.round(
-            9 * mod.exhaustMult * (1 + furnace * 0.7) * (1 + getUpgradeLevel(this.meta, 'piston_tuning') * 0.1)
+            9 * mod.exhaustMult * molten * (1 + furnace * 0.7) * (1 + getUpgradeLevel(this.meta, 'piston_tuning') * 0.1)
           );
           const exhaustRadius = 21 * (mod.exhaustMult > 1.2 ? 1.35 : 1) * (1 + furnace * 0.16);
+          const exhaustLife = (2.3 + furnace * 0.45) * molten;
           this.exhaustNodes.push({
             x: h.x - Math.cos(h.angle) * 18,
             y: h.y - Math.sin(h.angle) * 18,
             radius: exhaustRadius,
             damage: exhaustDmg,
-            life: 2.3 + furnace * 0.45,
-            maxLife: 2.3 + furnace * 0.45,
+            life: exhaustLife,
+            maxLife: exhaustLife,
             pigment: h.coatedPigment,
             ignited: false,
           });
@@ -1858,8 +1974,15 @@ export class HarvaisGame {
       const enemy = body as EnemyEntity;
       if (impactSpeed > 150 && enemy.wallSlamCooldown <= 0) {
         enemy.wallSlamCooldown = 0.25;
-        const slamDmg = Math.round(Math.min(45, impactSpeed * 0.032));
-        this.dealDamageToEnemy(enemy, slamDmg, '#e2e8f0', false, 'WALL SLAM');
+        const anvilMult = this.skillRank('relic_anvil_walls') > 0 ? 2.5 : 1.0;
+        if (anvilMult > 1) {
+          enemy.armor = Math.max(0, enemy.armor - 14);
+        }
+        const slamDmg = Math.round(Math.min(45, impactSpeed * 0.032) * anvilMult);
+        this.dealDamageToEnemy(enemy, slamDmg, '#e2e8f0', anvilMult > 1, 'WALL SLAM');
+        if (!enemy.active) {
+          this.unlockAchievement('ach_wall_slammer');
+        }
         this.addShake(4);
 
         // Check if enemy slammed into a Painted Wall!
@@ -1884,6 +2007,9 @@ export class HarvaisGame {
           this.spawnShockwave(enemy.x, enemy.y, 130, '#f97316', 5);
           this.spawnParticles(enemy.x, enemy.y, 22, '#fb923c', 120, 380, 'shard');
           this.dealDamageToEnemy(enemy, cap, '#fb923c', true, 'WALL DETONATION!');
+          if (!enemy.active) {
+            this.unlockAchievement('ach_wall_slammer');
+          }
           for (const other of this.enemies) {
             if (other.active && other.id !== enemy.id && dist(enemy.x, enemy.y, other.x, other.y) <= 130) {
               this.dealDamageToEnemy(other, Math.round(cap * 0.65), '#fdba74', false, 'BLAST');
@@ -1940,6 +2066,9 @@ export class HarvaisGame {
       if (body.kind === 'hero') {
         this.totalBouncesThisTurn++;
         this.spawnFloat(obstacle.x, obstacle.y - 24, 'PRISM SURGE!', '#7dd3fc', 0.9);
+        if (this.skillRank('relic_rift_stabilizer') > 0) {
+          this.triggerRiftPulse(body.x, body.y);
+        }
       }
     } else if (obstacle.kind === 'bumper_rect') {
       sfx.playBounce(this.totalBouncesThisTurn, false);
@@ -1956,11 +2085,24 @@ export class HarvaisGame {
     }
   }
 
+  private triggerRiftPulse(x: number, y: number): void {
+    this.run.partyShield += 10;
+    this.spawnShockwave(x, y, 165, '#e879f9', 5);
+    for (const e of this.enemies) {
+      if (e.active && dist(x, y, e.x, e.y) <= 165 + e.radius) {
+        this.dealDamageToEnemy(e, 65, '#f0abfc', true, 'ASTRAL PULSE!');
+      }
+    }
+  }
+
   private handleTeleport(ev: TeleportEvent): void {
     sfx.playTeleport();
     this.spawnShockwave(ev.from.x, ev.from.y, 52, ev.from.color ?? '#38bdf8', 3);
     this.spawnShockwave(ev.to.x, ev.to.y, 56, ev.to.color ?? '#38bdf8', 3.5);
     this.spawnParticles(ev.to.x, ev.to.y, 14, ev.to.color ?? '#38bdf8', 80, 240, 'spark');
+    if (ev.body.kind === 'hero' && this.skillRank('relic_rift_stabilizer') > 0) {
+      this.triggerRiftPulse(ev.to.x, ev.to.y);
+    }
   }
 
   private handleLaserHit(ev: LaserHitEvent): void {
@@ -2045,10 +2187,17 @@ export class HarvaisGame {
     const nova = this.skillRank('chromatic_nova');
 
     this.run.resonanceTriggeredThisTurn = true;
+    this.run.resonanceCountThisBattle++;
+    if (this.run.resonanceCountThisBattle >= 3) {
+      this.unlockAchievement('ach_resonance_master');
+    }
     if (this.run.tutorial.active) {
       this.run.tutorial.resonanceDone = true;
     }
     this.run.comboCount += 2;
+    if (this.run.comboCount >= 10) {
+      this.unlockAchievement('ach_combo_10');
+    }
     striker.resonanceGlow = 1;
     partner.resonanceGlow = 1;
 
@@ -2128,8 +2277,19 @@ export class HarvaisGame {
       partner.vy *= 1.2;
     }
 
-    if (nova > 0) {
-      this.triggerChromaticNova(x, y, nova);
+    if (nova > 0 || this.skillRank('relic_devils_pinkslip') > 0) {
+      this.triggerChromaticNova(x, y, Math.max(1, nova));
+    }
+
+    // Harmonic Tuning Fork: +35% speed to both heroes, +14 Shield, reset bounce counter to 0!
+    if (this.skillRank('relic_harmonic_tuning_fork') > 0) {
+      striker.vx *= 1.35;
+      striker.vy *= 1.35;
+      partner.vx *= 1.35;
+      partner.vy *= 1.35;
+      striker.bounces = 0;
+      partner.bounces = 0;
+      this.run.partyShield += 14;
     }
 
     // Crown-Breaker Piston: Resonance shreds 18 Armor off all enemies!
@@ -2166,6 +2326,9 @@ export class HarvaisGame {
     impactSpeed: number
   ): void {
     this.run.comboCount++;
+    if (this.run.comboCount >= 10) {
+      this.unlockAchievement('ach_combo_10');
+    }
     const speed = Math.max(impactSpeed, Math.hypot(hero.vx, hero.vy));
 
     // Apply extra knockback for Harv (heavy Iron-Steed feel!)
@@ -2202,9 +2365,10 @@ export class HarvaisGame {
 
     // Velocity scaling (Harv scales hardest with velocity!)
     const nitroRank = this.skillRank('nitro_overdrive');
+    const carbMult = this.skillRank('relic_brimstone_carburetor') > 0 ? 1.55 : 1.0;
     const velRatio = clamp(speed / 780, 0.55, 2.8);
     if (hero.heroId === 'harv') {
-      dmg *= 0.8 + velRatio * (0.65 * Math.pow(1.45, nitroRank));
+      dmg *= 0.8 + velRatio * (0.65 * carbMult * Math.pow(1.45, nitroRank));
     } else {
       dmg *= 0.85 + velRatio * 0.35;
     }
@@ -2260,8 +2424,24 @@ export class HarvaisGame {
       dmg *= 1.45;
     }
 
+    // Achievement Shop Relics Damage Multipliers
+    if (this.skillRank('relic_sovereign_supercharger') > 0) {
+      dmg *= 1.28;
+    }
+    if (this.skillRank('relic_untouchable_halo') > 0 && this.run.partyHp >= this.run.partyMaxHp) {
+      dmg *= 1.3;
+    }
+    if (this.skillRank('relic_devils_pinkslip') > 0) {
+      dmg *= 1.35;
+    }
+
     // Crit check
-    const critChance = 0.08 + this.skillRank('crit_crankshaft') * 0.22 + (speed > 1350 ? 0.12 : 0);
+    const critChance =
+      0.08 +
+      this.skillRank('crit_crankshaft') * 0.22 +
+      (this.skillRank('relic_chronicle_bookmark') > 0 ? 0.1 : 0) +
+      (this.skillRank('relic_devils_pinkslip') > 0 ? 0.2 : 0) +
+      (speed > 1350 ? 0.12 : 0);
     const isCrit = Math.random() < critChance;
     if (isCrit) {
       dmg *= 1.85;
@@ -2286,6 +2466,16 @@ export class HarvaisGame {
 
     this.dealDamageToEnemy(enemy, finalDmg, hitColor, isCrit);
     this.spawnParticles(x, y, heavy ? 16 : 10, hitColor, 90, 290, 'spark');
+
+    // Pinball Emperor's Crown: every hit at 5x Combo or higher blasts a 45-DMG shockwave!
+    if (this.skillRank('relic_domino_crown') > 0 && this.run.comboCount >= 5) {
+      this.spawnShockwave(x, y, 120, '#fde047', 4);
+      for (const other of this.enemies) {
+        if (other.active && dist(x, y, other.x, other.y) <= 120 + other.radius) {
+          this.dealDamageToEnemy(other, 45, '#fde047', true, 'PINBALL BLAST!');
+        }
+      }
+    }
 
     // Elite Thorns affix reflects minor damage
     if (enemy.affix === 'thorns') {
@@ -2383,6 +2573,9 @@ export class HarvaisGame {
     enemy.pigmentStacks = 0;
 
     this.run.reactionCountThisTurn++;
+    if (this.run.reactionCountThisTurn >= 4) {
+      this.unlockAchievement('ach_chromatic_chain');
+    }
     const siphonRank = this.skillRank('chromatic_siphon');
     if (siphonRank > 0) {
       this.run.partyShield += 4 * siphonRank;
@@ -2476,6 +2669,16 @@ export class HarvaisGame {
       }
     }
 
+    // Prismatic Cauldron: every Pigment Reaction coats nearest unpainted enemy with a Volatile Pigment!
+    if (this.skillRank('relic_prismatic_cauldron') > 0) {
+      const unpainted = this.enemies
+        .filter((e) => e.active && e.id !== enemy.id && !e.pigment)
+        .sort((a, b) => dist(enemy.x, enemy.y, a.x, a.y) - dist(enemy.x, enemy.y, b.x, b.y))[0];
+      if (unpainted) {
+        this.applyPigmentToEnemy(unpainted, pigment, 1);
+      }
+    }
+
     // Alchemist's Overpressure: every 2nd Pigment Reaction fires a bonus random Pigment Reaction!
     if (
       overpressure > 0 &&
@@ -2548,26 +2751,40 @@ export class HarvaisGame {
       subtext
     );
 
-    // Check Multi-Phase Boss transitions at 50% HP (Sovereign Engine & Eternal Archivist!)
+    // Check Multi-Phase Boss transitions at 50% HP (Sovereign Engine, Eternal Archivist, Infernal Engine, THE DEVIL!)
     if (
-      (enemy.archetype === 'sovereign_engine' || enemy.archetype === 'eternal_archivist') &&
+      (enemy.archetype === 'sovereign_engine' ||
+        enemy.archetype === 'eternal_archivist' ||
+        enemy.archetype === 'infernal_engine' ||
+        enemy.archetype === 'the_devil') &&
       enemy.phase === 1 &&
       enemy.hp > 0 &&
       enemy.hp <= enemy.maxHp * 0.5
     ) {
       enemy.phase = 2;
-      enemy.armor += enemy.archetype === 'eternal_archivist' ? 35 : 25;
+      enemy.armor += enemy.archetype === 'the_devil' ? 45 : enemy.archetype === 'eternal_archivist' ? 35 : 25;
       sfx.playExplosion();
-      this.addShake(14);
-      this.spawnShockwave(enemy.x, enemy.y, 240, enemy.archetype === 'eternal_archivist' ? '#e879f9' : '#f97316', 7);
-      this.showBanner(
-        enemy.archetype === 'eternal_archivist'
-          ? t(this.meta.language, 'archivistPhase2Title')
-          : t(this.meta.language, 'phase2Title'),
-        enemy.archetype === 'eternal_archivist'
-          ? t(this.meta.language, 'archivistPhase2Sub')
-          : t(this.meta.language, 'phase2Sub')
+      this.addShake(16);
+      this.spawnShockwave(
+        enemy.x,
+        enemy.y,
+        260,
+        enemy.archetype === 'eternal_archivist' ? '#e879f9' : '#ef4444',
+        8
       );
+      const p2Title =
+        enemy.archetype === 'the_devil'
+          ? t(this.meta.language, 'devilPhase2Title')
+          : enemy.archetype === 'eternal_archivist'
+          ? t(this.meta.language, 'archivistPhase2Title')
+          : t(this.meta.language, 'phase2Title');
+      const p2Sub =
+        enemy.archetype === 'the_devil'
+          ? t(this.meta.language, 'devilPhase2Sub')
+          : enemy.archetype === 'eternal_archivist'
+          ? t(this.meta.language, 'archivistPhase2Sub')
+          : t(this.meta.language, 'phase2Sub');
+      this.showBanner(p2Title, p2Sub);
       enemy.intent = computeEnemyIntent(enemy, this.heroes, this.run.ascension);
     }
 
@@ -2583,20 +2800,27 @@ export class HarvaisGame {
     this.spawnShockwave(enemy.x, enemy.y, enemy.radius * 2.8, enemy.isBoss ? '#fbbf24' : '#f87171', 4);
     this.spawnParticles(enemy.x, enemy.y, enemy.isBoss ? 38 : 18, '#fbbf24', 90, 320, 'shard');
 
-    // Aether-Cog reward
-    const cogMult = 1 + getUpgradeLevel(this.meta, 'aether_magnet') * 0.15;
+    // Aether-Cog reward (+ Imperial Mint Press!)
+    const cogMult =
+      1 +
+      getUpgradeLevel(this.meta, 'aether_magnet') * 0.15 +
+      (this.skillRank('relic_mint_press') > 0 ? 0.6 : 0);
     const vampRank = this.skillRank('scrap_vampirism');
     const cogs = Math.round(enemy.cogReward * cogMult) + vampRank * 3;
     this.run.cogsEarnedThisRun += cogs;
     this.meta.cogs += cogs;
     saveMetaProgress(this.meta);
+    this.checkCogAchievement();
 
     this.spawnFloat(enemy.x, enemy.y + 10, `+${cogs} ⚙`, '#fcd34d', 0.9);
 
-    // Aether Siphon heal
+    // Aether Siphon & Imperial Mint Press heal
     if (vampRank > 0) {
       const heal = 5 + (vampRank - 1) * 3;
       this.healParty(heal);
+    }
+    if (this.skillRank('relic_mint_press') > 0) {
+      this.healParty(3);
     }
 
     // Elite Volatile affix explodes on death (hurts nearby enemies too!)
@@ -2645,13 +2869,22 @@ export class HarvaisGame {
       }
     }
 
-    // Track Secret Boss defeats!
+    // Track Story & Secret Boss Achievements!
+    if (enemy.archetype === 'sovereign_engine') this.unlockAchievement('ach_first_crown');
+    if (enemy.archetype === 'crucible_colossus') this.unlockAchievement('ach_foundry_breaker');
+    if (enemy.archetype === 'eternal_archivist') this.unlockAchievement('ach_archivist_bane');
+    if (enemy.archetype === 'infernal_engine') this.unlockAchievement('ach_hell_rider');
+    if (enemy.archetype === 'the_devil') this.unlockAchievement('ach_devil_slayer');
+
     if (
       enemy.archetype === 'phantom_collector' ||
       enemy.archetype === 'glitch_scribe' ||
       enemy.archetype === 'gilded_automaton' ||
       enemy.archetype === 'eternal_archivist'
     ) {
+      if (enemy.archetype !== 'eternal_archivist') {
+        this.unlockAchievement('ach_secret_hunter');
+      }
       if (!this.meta.secretBossesDefeated.includes(enemy.archetype)) {
         this.meta.secretBossesDefeated.push(enemy.archetype);
         saveMetaProgress(this.meta);
@@ -2687,6 +2920,7 @@ export class HarvaisGame {
     }
 
     if (remaining > 0) {
+      this.run.tookHpDamageThisBattle = true;
       this.run.partyHp = Math.max(0, this.run.partyHp - remaining);
       this.addShake(9);
       for (const h of this.heroes) h.hitFlash = 1;
@@ -2873,11 +3107,16 @@ export class HarvaisGame {
         }
       }
       if (hit) this.damageParty(intent.damage, enemy.name);
-      // Algorithmancer & Eternal Archivist blink to a new tactical perch after firing!
-      if (enemy.archetype === 'algorithmancer' || enemy.archetype === 'eternal_archivist') {
+      // Algorithmancer, Eternal Archivist, Mammon & The Devil blink after firing!
+      if (
+        enemy.archetype === 'algorithmancer' ||
+        enemy.archetype === 'eternal_archivist' ||
+        enemy.archetype === 'mammon_warden' ||
+        enemy.archetype === 'the_devil'
+      ) {
         enemy.x = clamp(120 + Math.random() * 300, 90, 450);
         enemy.y = clamp(190 + Math.random() * 140, 175, 340);
-        this.spawnShockwave(enemy.x, enemy.y, 55, '#c084fc', 3);
+        this.spawnShockwave(enemy.x, enemy.y, 55, enemy.archetype === 'the_devil' ? '#ef4444' : '#c084fc', 3);
       }
     } else if (intent.type === 'grid_strike' && intent.gridCells) {
       sfx.playExplosion();
@@ -3013,9 +3252,17 @@ export class HarvaisGame {
       );
     }
 
+    if (
+      (this.run.currentNodeType === 'boss' || this.run.currentNodeType === 'secret') &&
+      !this.run.tookHpDamageThisBattle
+    ) {
+      this.unlockAchievement('ach_flawless_boss');
+    }
+
     this.run.cogsEarnedThisRun += bonusCogs;
     this.meta.cogs += bonusCogs;
     saveMetaProgress(this.meta);
+    this.checkCogAchievement();
 
     // Post-battle healing (generous on Ascension 0, scales down on higher Ascensions)
     const elixirBonus = getUpgradeLevel(this.meta, 'draught_flask') * 0.08;
@@ -3030,19 +3277,38 @@ export class HarvaisGame {
       this.emitUI();
       return;
     }
-    // If Secret Act IV Final Boss (The Eternal Archivist) defeated -> TRUE VICTORY!
-    if (this.run.currentNodeType === 'boss' && this.run.actIndex >= 3) {
-      this.triggerVictory(true);
+    // If Hell Act IV Final Boss (THE DEVIL) defeated -> TRUE & FINAL ENDING CUTSCENE!
+    if (this.run.currentNodeType === 'boss' && this.run.actIndex >= 3 && this.run.worldMode === 'hell') {
+      this.triggerVictory(true, true);
+      return;
+    }
+    // If Secret Act IV Boss (The Eternal Archivist) defeated -> DEVIL INVITATION CUTSCENE!
+    if (this.run.currentNodeType === 'boss' && this.run.actIndex >= 3 && this.run.worldMode === 'realm') {
+      this.triggerVictory(true, false);
+      return;
+    }
+    // If Hell Act III defeated & Act IV not yet unlocked -> Victory unlocking Hell Act IV!
+    if (
+      this.run.currentNodeType === 'boss' &&
+      this.run.actIndex === 2 &&
+      this.run.worldMode === 'hell' &&
+      !this.meta.hellAct4Unlocked &&
+      !this.run.hasChromaticKey
+    ) {
+      this.meta.hellAct4Unlocked = true;
+      saveMetaProgress(this.meta);
+      this.triggerVictory(false, false);
       return;
     }
     // If Act III Boss defeated WITHOUT Chromatic Key / Cycle III -> Standard Victory!
     if (
       this.run.currentNodeType === 'boss' &&
       this.run.actIndex === 2 &&
+      this.run.worldMode === 'realm' &&
       !this.run.hasChromaticKey &&
       this.meta.victories < 2
     ) {
-      this.triggerVictory(false);
+      this.triggerVictory(false, false);
       return;
     }
 
@@ -3057,7 +3323,30 @@ export class HarvaisGame {
     this.emitUI();
   }
 
-  private triggerVictory(defeatedSecretArchivist = false): void {
+  private triggerVictory(defeatedSecretArchivist = false, defeatedDevil = false): void {
+    // Trigger dramatic cutscenes before showing the Victory summary screen!
+    if (defeatedDevil) {
+      this.meta.devilDefeated = true;
+      saveMetaProgress(this.meta);
+      this.run.pendingPostStoryAction = 'victory_devil';
+      this.run.activeStory = DEVIL_TRUE_FINAL_ENDING_CUTSCENE;
+      this.run.storyLineIndex = 0;
+      this.emitUI();
+      return;
+    }
+    if (defeatedSecretArchivist && this.run.worldMode === 'realm') {
+      this.meta.hellUnlocked = true;
+      saveMetaProgress(this.meta);
+      this.run.pendingPostStoryAction = 'victory_archivist';
+      this.run.activeStory = DEVIL_INVITATION_CUTSCENE;
+      this.run.storyLineIndex = 0;
+      this.emitUI();
+      return;
+    }
+    this.finalizeVictory(defeatedSecretArchivist, defeatedDevil);
+  }
+
+  private finalizeVictory(defeatedSecretArchivist = false, defeatedDevil = false): void {
     sfx.playVictory();
     clearActiveRunSnapshot();
     this.savedRunPreview = null;
@@ -3067,7 +3356,10 @@ export class HarvaisGame {
       this.meta.trueVictories++;
       this.run.secretActEntered = true;
     }
-    const bonus = (defeatedSecretArchivist ? 120 : 50) + this.run.ascension * 15;
+    if (defeatedDevil) {
+      this.meta.devilDefeated = true;
+    }
+    const bonus = (defeatedDevil ? 220 : defeatedSecretArchivist ? 120 : 50) + this.run.ascension * 15;
     this.run.cogsEarnedThisRun += bonus;
     this.meta.cogs += bonus;
 
@@ -3080,6 +3372,7 @@ export class HarvaisGame {
     }
 
     saveMetaProgress(this.meta);
+    this.checkCogAchievement();
     this.emitUI();
   }
 

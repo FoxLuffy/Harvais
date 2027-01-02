@@ -381,6 +381,269 @@ export const STAGE_STORIES: Record<number, StorySequence> = {
       },
     ],
   },
+  // === HIGHWAY TO HELL STORY CUT-INS ===
+  18: {
+    id: 'stage_18',
+    title: {
+      en: 'HELL ACT I: THE BRIMSTONE FREEWAY',
+      nl: 'HEL AKTE I: DE ZWAVEL-SNELWEG',
+    },
+    lines: [
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv', nl: 'Harv' },
+        portraitIcon: '🔥',
+        accentColor: '#f97316',
+        text: {
+          en: '“Six lanes of molten cobblestone and zero speed limits. Okay, I’ll admit it—the Devil knows how to pave a freeway.”',
+          nl: '“Zes rijstroken gloeiende kasseien en geen snelheidslimiet. Oké, ik geef het toe—de Duivel weet hoe je een snelweg aanlegt.”',
+        },
+      },
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais', nl: 'Ais' },
+        portraitIcon: '🎨',
+        accentColor: '#38bdf8',
+        text: {
+          en: '“Everything down here hits harder and faster, Harv! Clear all 3 Hell Acts to crack open Act IV: The Throne of Brimstone!”',
+          nl: '“Alles hierbeneden slaat harder en sneller, Harv! Versla alle 3 Hel-Aktes om Akte IV: De Troon van Zwavel open te breken!”',
+        },
+      },
+    ],
+  },
+  20: {
+    id: 'stage_20',
+    title: {
+      en: 'HELL BOSS: CERBERUS, TRIPLE-PISTON HOUND',
+      nl: 'HEL-BAAS: CERBERUS, DRIEZUIGER-HOND',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Cerberus', nl: 'Cerberus' },
+        portraitIcon: '🐺',
+        accentColor: '#ef4444',
+        text: {
+          en: '“*TRIPLE V-TWIN BARKING* — NO MORTAL IRON-STEED PASSES THE FIRST OFF-RAMP!”',
+          nl: '“*DRIEDUBBEL V-TWIN GEBLAF* — GEEN STERFELIJK IJZERROS PASSEERT DE EERSTE AFRIT!”',
+        },
+      },
+    ],
+  },
+  21: {
+    id: 'stage_21',
+    title: {
+      en: 'HELL ACT II: THE OBSIDIAN TOLL-MAZE',
+      nl: 'HEL AKTE II: HET OBSIDIAAN TOL-DOOLHOF',
+    },
+    lines: [
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais', nl: 'Ais' },
+        portraitIcon: '🎨',
+        accentColor: '#fbbf24',
+        text: {
+          en: '“Demon warp-portals and Fine-Print Contract Demons! Don’t sign anything—just bounce through their portals and paint their ledgers red!”',
+          nl: '“Demonenportalen en Kleine-Lettertjes Demonen! Teken niets—stuiter door hun portalen en schilder hun boeken rood!”',
+        },
+      },
+    ],
+  },
+  23: {
+    id: 'stage_23',
+    title: {
+      en: 'HELL BOSS: MAMMON, WARDEN OF DEBTS',
+      nl: 'HEL-BAAS: MAMMON, BEWAKER DER SCHULDEN',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Mammon', nl: 'Mammon' },
+        portraitIcon: '💰',
+        accentColor: '#fbbf24',
+        text: {
+          en: '“Your unpaid turnpike interest now totals 666 million Aether-Cogs. Please hold still for repossession.”',
+          nl: '“Jullie achterstallige tolrente bedraagt nu 666 miljoen Ether-Tandwielen. Blijf even stilzitten voor inbeslagname.”',
+        },
+      },
+    ],
+  },
+  24: {
+    id: 'stage_24',
+    title: {
+      en: 'HELL ACT III: FURNACE OF NINE GEARS',
+      nl: 'HEL AKTE III: OVEN VAN NEGEN TANDWIELEN',
+    },
+    lines: [
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv', nl: 'Harv' },
+        portraitIcon: '🔥',
+        accentColor: '#ef4444',
+        text: {
+          en: '“One more Infernal Engine between us and Lord Brimstone’s throne room. Keep those Resonance Combos roaring!”',
+          nl: '“Nog één Hellevaart-Motor tussen ons en de troonzaal van Heer Zwavel. Houd die Resonantie-Combo’s loeiend!”',
+        },
+      },
+    ],
+  },
+  26: {
+    id: 'stage_26',
+    title: {
+      en: 'HELL BOSS: THE INFERNAL SIEGE-ENGINE',
+      nl: 'HEL-BAAS: DE HELLEVAART-BELEGERINGSMOTOR',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Infernal Siege-Engine', nl: 'De Hellevaart-Belegeringsmotor' },
+        portraitIcon: '🚂',
+        accentColor: '#f97316',
+        text: {
+          en: '“THIRTY-TWO CYLINDERS OF ETERNAL DAMNATION! ALL ABOARD THE LAST STOP!”',
+          nl: '“TWEEËNDERTIG CILINDERS VAN EEUWIGE VERDOEMENIS! INSTAPPEN VOOR DE EINDHALTE!”',
+        },
+      },
+    ],
+  },
+  27: {
+    id: 'stage_27',
+    title: {
+      en: 'HELL ACT IV: THRONE OF BRIMSTONE',
+      nl: 'HEL AKTE IV: TROON VAN ZWAVEL',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Lord Brimstone — The Devil', nl: 'Heer Zwavel — De Duivel' },
+        portraitIcon: '😈',
+        accentColor: '#ef4444',
+        text: {
+          en: '“Well, well—you actually survived my three-act freeway! Fight past my velvet-rope bodyguards and come claim the grand prize in person!”',
+          nl: '“Kijk nou eens—jullie hebben mijn snelweg van drie aktes echt overleefd! Vecht langs mijn uitsmijters en kom de hoofdprijs persoonlijk ophalen!”',
+        },
+      },
+    ],
+  },
+  29: {
+    id: 'stage_29',
+    title: {
+      en: 'ULTIMATE BOSS: LORD BRIMSTONE — THE DEVIL',
+      nl: 'ULTIEME EINDBAAS: HEER ZWAVEL — DE DUIVEL',
+    },
+    lines: [
+      {
+        speaker: 'boss',
+        speakerName: { en: 'Lord Brimstone — The Devil', nl: 'Heer Zwavel — De Duivel' },
+        portraitIcon: '😈',
+        accentColor: '#ef4444',
+        text: {
+          en: '“Welcome to the end of the Highway to Hell, kids! Beat ME—right here, right now—and I’ll hand over the pink slip to the Underworld itself. Lose, and Harv’s Iron-Steed becomes my new hood ornament!”',
+          nl: '“Welkom aan het eind van de Snelweg naar de Hel, kinderen! Versla MIJ—hier en nu—en ik overhandig het eigendomsbewijs van de Onderwereld. Verlies, en Harvs IJzerros wordt mijn nieuwe motorkap-ornament!”',
+        },
+      },
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv', nl: 'Harv' },
+        portraitIcon: '🏍️',
+        accentColor: '#fbbf24',
+        text: {
+          en: '“Rev the engine, Ais. Let’s take the Devil’s pink slip and paint Hell every color of the spectrum!”',
+          nl: '“Geef gas, Ais. Laten we het eigendomsbewijs van de Duivel pakken en de Hel in elke kleur van de regenboog schilderen!”',
+        },
+      },
+    ],
+  },
+};
+
+export const DEVIL_INVITATION_CUTSCENE: StorySequence = {
+  id: 'devil_invitation',
+  title: {
+    en: '🔥 CUTSCENE: INVITATION TO THE HIGHWAY TO HELL',
+    nl: '🔥 TUSSENSCÈNE: UITNODIGING VOOR DE SNELWEG NAAR DE HEL',
+  },
+  lines: [
+    {
+      speaker: 'narrator',
+      speakerName: { en: 'The Astral Rupture', nl: 'De Astrale Scheur' },
+      portraitIcon: '💥',
+      accentColor: '#e879f9',
+      text: {
+        en: 'As The Eternal Archivist’s infinite Rune-Slate shatters into starlight, the arena floor splits open in a pillar of crimson-gold flames and the smell of 666-octane racing fuel...',
+        nl: 'Terwijl de oneindige Rune-Lei van De Eeuwige Archivaris in sterrenlicht uiteenspat, splijt de arenavloer open in een zuil van karmozijngouden vlammen en de geur van 666-octaan racebrandstof...',
+      },
+    },
+    {
+      speaker: 'boss',
+      speakerName: { en: 'Lord Brimstone — The Devil', nl: 'Heer Zwavel — De Duivel' },
+      portraitIcon: '😈',
+      accentColor: '#ef4444',
+      text: {
+        en: '“*Slow clap* Bravo! Bravo! Breaking that stodgy Archivist’s time-loop with a salvaged motorcycle and illegal paint? Pure art. I’m Lord Brimstone—and I own the real road beneath the realm.”',
+        nl: '“*Langzaam applaus* Bravo! Bravo! De tijdlus van die saaie Archivaris breken met een motorfiets en illegale verf? Pure kunst. Ik ben Heer Zwavel—en ik bezit de échte snelweg onder het rijk.”',
+      },
+    },
+    {
+      speaker: 'boss',
+      speakerName: { en: 'Lord Brimstone — The Devil', nl: 'Heer Zwavel — De Duivel' },
+      portraitIcon: '🔥',
+      accentColor: '#f97316',
+      text: {
+        en: '“Think you’ve peaked? Catch!” He flicks a blazing Brimstone Highway Pass onto Harv’s handlebars. “Come ride my HIGHWAY TO HELL—three brutal infernal acts. Survive them, and I’ll open Act IV so you can face ME for the real ending!”',
+        nl: '“Denk je dat je al op je top zit? Vang!” Hij schiet een vlammende Zwavel-Snelwegpas op Harvs stuur. “Kom rijden op mijn SNELWEG NAAR DE HEL—drie meedogenloze helse aktes. Overleef ze, en ik open Akte IV zodat je tegen MIJ kunt vechten voor het ware einde!”',
+      },
+    },
+    {
+      speaker: 'ais',
+      speakerName: { en: 'Ais', nl: 'Ais' },
+      portraitIcon: '⚡',
+      accentColor: '#fde047',
+      text: {
+        en: '“The Devil just challenged us to a road trip? Harv, tell me we’re taking the Highway to Hell!”',
+        nl: '“De Duivel daagt ons net uit voor een roadtrip? Harv, zeg dat we de Snelweg naar de Hel nemen!”',
+      },
+    },
+  ],
+};
+
+export const DEVIL_TRUE_FINAL_ENDING_CUTSCENE: StorySequence = {
+  id: 'devil_final_ending',
+  title: {
+    en: '👑 TRUE & FINAL ENDING: LEGENDS OF THE INFINITE ROAD',
+    nl: '👑 WARE & DEFINITIEVE EINDE: LEGENDEN VAN DE ONEINDIGE WEG',
+  },
+  lines: [
+    {
+      speaker: 'boss',
+      speakerName: { en: 'Lord Brimstone — The Devil', nl: 'Heer Zwavel — De Duivel' },
+      portraitIcon: '😈',
+      accentColor: '#ef4444',
+      text: {
+        en: '“*Coughing rainbow smoke* Impossible... Nobody’s ever bank-shotted my Infernal Chopper into my own Brimstone Throne! Fine—a deal’s a deal. Take the pink slip, kids. Hell’s tolls are officially waived!”',
+        nl: '“*Hoest regenboogrook op* Onmogelijk... Niemand heeft ooit mijn Helse Chopper tegen mijn eigen Zwaveltroon geketst! Goed—afspraak is afspraak. Pak het eigendomsbewijs, kinderen. De tol van de Hel is officieel afgeschaft!”',
+      },
+    },
+    {
+      speaker: 'harv',
+      speakerName: { en: 'Harv — Piston Paladin', nl: 'Harv — Zuiger-Paladijn' },
+      portraitIcon: '🏍️',
+      accentColor: '#fbbf24',
+      text: {
+        en: '“From salvaged siege-scrap to beating the Iron Crown, the Eternal Archive, AND the Devil himself. Not a bad retirement plan for a washed-up squire.”',
+        nl: '“Van schroot tot het verslaan van de IJzeren Kroon, het Eeuwige Archief ÉN de Duivel zelf. Geen slecht pensioenplan voor een afgeschreven schildknaap.”',
+      },
+    },
+    {
+      speaker: 'ais',
+      speakerName: { en: 'Ais — Chromamancer', nl: 'Ais — Chromamant' },
+      portraitIcon: '🎨',
+      accentColor: '#38bdf8',
+      text: {
+        en: '“The realm is free, the pigments are unchained, and every highway from Cobblestone to Brimstone belongs to Harvais! Ready for one more lap, partner?”',
+        nl: '“Het rijk is vrij, de pigmenten zijn ongeketend, en elke snelweg van Kassei tot Zwavel is van Harvais! Klaar voor nog één rondje, partner?”',
+      },
+    },
+  ],
 };
 
 export const CYCLE_PROLOGUES: Record<number, StorySequence> = {
@@ -453,17 +716,43 @@ export function getPrologueForVictories(victories: number): StorySequence {
 
 export function getVictoryEpilogue(
   victoriesAfterWin: number,
-  defeatedSecretArchivist: boolean
+  defeatedSecretArchivist: boolean,
+  worldMode: 'realm' | 'hell' = 'realm',
+  defeatedDevil = false
 ): Record<'en' | 'nl', { title: string; body: string }> {
+  if (defeatedDevil) {
+    return {
+      en: {
+        title: 'TRUE & FINAL ENDING: MASTERS OF HEAVEN, REALM & HELL',
+        body: 'Lord Brimstone’s pink slip flutters from Harv’s mirror as Ais paints a golden sunrise across the Brimstone Freeway. You conquered the Iron Crown, shattered the Eternal Archive, and outran the Devil himself. The Devil’s Pink Slip relic is now unlocked in the Forge!',
+      },
+      nl: {
+        title: 'WARE & DEFINITIEVE EINDE: MEESTERS VAN RIJK & HEL',
+        body: 'Heer Zwavels eigendomsbewijs wappert aan Harvs spiegel terwijl Ais een gouden zonsopgang over de Zwavel-Snelweg schildert. Jullie veroverden de IJzeren Kroon, braken het Eeuwige Archief en waren de Duivel zelf te slim af!',
+      },
+    };
+  }
+  if (worldMode === 'hell') {
+    return {
+      en: {
+        title: 'HELL ACTS I–III CONQUERED — ACT IV: THRONE OF BRIMSTONE UNLOCKED!',
+        body: 'The 32-cylinder Infernal Siege-Engine collapses into glowing slag! Lord Brimstone’s velvet rope drops—on your next Highway to Hell run, HELL ACT IV (THRONE OF BRIMSTONE) opens right after Act III so you can challenge THE DEVIL himself!',
+      },
+      nl: {
+        title: 'HEL AKTES I–III VERSLAGEN — AKTE IV: TROON VAN ZWAVEL VRIJGESPEELD!',
+        body: 'De 32-cilinder Hellevaart-Belegeringsmotor stort in elkaar! Het koord van Heer Zwavel valt—vanaf nu opent HEL AKTE IV (TROON VAN ZWAVEL) direct na Akte III zodat je DE DUIVEL zelf kunt uitdagen!',
+      },
+    };
+  }
   if (defeatedSecretArchivist) {
     return {
       en: {
-        title: 'TRUE ENDING: THE INK DRIES FREE',
-        body: 'The Eternal Archivist’s infinite Rune-Slate shatters into a shower of harmless stardust! The time-loop is broken forever—the tolls are abolished, pigments flow freely across the realm, and Harv & Ais ride into an unwritten horizon.',
+        title: 'ASTRAL LOOP BROKEN — 🔥 HIGHWAY TO HELL UNLOCKED!',
+        body: 'The Eternal Archivist’s infinite Rune-Slate shatters—and out of the flames steps Lord Brimstone himself! You can now toggle 🔥 HIGHWAY TO HELL on the Title Screen to tackle the brutal 3-Act Infernal World and unlock the final battle against THE DEVIL!',
       },
       nl: {
-        title: 'WARE EINDE: DE INKT DROOGT VRIJ',
-        body: 'De oneindige Rune-Lei van De Eeuwige Archivaris spat uiteen in onschuldig sterrenstof! De tijdlus is voorgoed verbroken—de tolpoorten verdwijnen, pigmenten stromen vrij door het rijk en Harv & Ais rijden een onbeschreven horizon tegemoet.',
+        title: 'ASTRALE LUS VERBROKEN — 🔥 SNELWEG NAAR DE HEL VRIJGESPEELD!',
+        body: 'De oneindige Rune-Lei van De Eeuwige Archivaris spat uiteen—en uit de vlammen stapt Heer Zwavel zelf! Je kunt nu 🔥 SNELWEG NAAR DE HEL kiezen op het Titelscherm voor de keiharde 3-Akte Helwereld en het eindgevecht tegen DE DUIVEL!',
       },
     };
   }
