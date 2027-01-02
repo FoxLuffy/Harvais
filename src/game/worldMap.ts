@@ -28,11 +28,26 @@ function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+const ENDLESS_BIOME_ROTATION: BiomeId[] = [
+  'turnpike',
+  'bazaar',
+  'foundry',
+  'citadel',
+  'scriptorium',
+  'hell_freeway',
+  'hell_maze',
+  'hell_furnace',
+  'hell_throne',
+];
+
 export function chooseBiomeForAct(
   actIndex: number,
   victories: number,
   worldMode: WorldMode = 'realm'
 ): BiomeId {
+  if (worldMode === 'endless') {
+    return ENDLESS_BIOME_ROTATION[actIndex % ENDLESS_BIOME_ROTATION.length];
+  }
   if (worldMode === 'hell') {
     if (actIndex === 0) return 'hell_freeway';
     if (actIndex === 1) return 'hell_maze';
@@ -50,9 +65,8 @@ export function chooseBiomeForAct(
 
 /**
  * Generates longer, richer branching World Maps:
- * - Acts I–III: 8 full rows (Row 0 Start -> Rows 1..6 branching paths -> Row 7 Act Boss)!
- *   Secret Rifts NEVER appear on the map—they secretly crack open as a hidden Side Door during Exit Selection once you've won 1 run!
- * - Act IV (Astral Scriptorium / Throne of Brimstone): 5 full rows (Row 0 -> Rows 1..3 -> Row 4 Final Boss)!
+ * - Acts I–III (and ALL Endless Mode Acts!): 8 full rows (Row 0 Start -> Rows 1..6 branching paths -> Row 7 Act Boss)!
+ * - Act IV (Astral Scriptorium / Throne of Brimstone in Realm/Hell): 5 full rows -> Final Boss!
  */
 export function generateActMap(
   actIndex: number,
@@ -60,9 +74,9 @@ export function generateActMap(
   worldMode: WorldMode = 'realm'
 ): WorldMapAct {
   const biome = chooseBiomeForAct(actIndex, victories, worldMode);
-  const pfx = `${worldMode === 'hell' ? 'h' : 'a'}${actIndex}`;
+  const pfx = `${worldMode === 'hell' ? 'h' : worldMode === 'endless' ? 'e' : 'a'}${actIndex}`;
 
-  if (actIndex >= 3) {
+  if (actIndex >= 3 && worldMode !== 'endless') {
     // LONGER 5-ROW ACT IV (Astral Scriptorium OR Throne of Brimstone)
     const nodes: WorldMapNode[] = [
       {

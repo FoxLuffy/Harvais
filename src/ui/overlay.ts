@@ -411,14 +411,41 @@ export class UIOverlay {
         ${savedBannerHtml}
 
         ${
-          meta.hellUnlocked
+          meta.hellUnlocked || meta.endlessUnlocked
             ? `
-              <div class="slate-box" style="border-color:#ef4444;background:rgba(69,10,10,0.45);padding:8px 10px;">
+              <div class="slate-box" style="border-color:${
+                meta.selectedWorldMode === 'hell'
+                  ? '#ef4444'
+                  : meta.selectedWorldMode === 'endless'
+                  ? '#c084fc'
+                  : 'rgba(148,163,184,0.45)'
+              };background:${
+                meta.selectedWorldMode === 'hell'
+                  ? 'rgba(69,10,10,0.45)'
+                  : meta.selectedWorldMode === 'endless'
+                  ? 'rgba(59,7,100,0.45)'
+                  : 'var(--slate-card)'
+              };padding:8px 10px;">
                 <div class="tab-row">
                   <button class="tab-btn ${meta.selectedWorldMode === 'realm' ? 'active' : ''}" id="mode-realm">${t(lang, 'realmModeBtn')}</button>
-                  <button class="tab-btn ${meta.selectedWorldMode === 'hell' ? 'active' : ''}" id="mode-hell" style="${
-                    meta.selectedWorldMode === 'hell' ? 'border-color:#ef4444;color:#fecaca;background:rgba(185,28,28,0.45);' : ''
-                  }">${t(lang, 'hellModeBtn')}</button>
+                  ${
+                    meta.endlessUnlocked
+                      ? `<button class="tab-btn ${meta.selectedWorldMode === 'endless' ? 'active' : ''}" id="mode-endless" style="${
+                          meta.selectedWorldMode === 'endless'
+                            ? 'border-color:#c084fc;color:#f5d0fe;background:rgba(126,34,206,0.48);'
+                            : ''
+                        }">${t(lang, 'endlessModeBtn')}</button>`
+                      : ''
+                  }
+                  ${
+                    meta.hellUnlocked
+                      ? `<button class="tab-btn ${meta.selectedWorldMode === 'hell' ? 'active' : ''}" id="mode-hell" style="${
+                          meta.selectedWorldMode === 'hell'
+                            ? 'border-color:#ef4444;color:#fecaca;background:rgba(185,28,28,0.45);'
+                            : ''
+                        }">${t(lang, 'hellModeBtn')}</button>`
+                      : ''
+                  }
                 </div>
                 ${
                   meta.selectedWorldMode === 'hell'
@@ -427,6 +454,11 @@ export class UIOverlay {
                       };margin-top:5px;">${
                         meta.hellAct4Unlocked ? `😈 ${t(lang, 'hellAct4Ready')}` : `🔥 ${t(lang, 'hellAct4Locked')}`
                       }</div>`
+                    : meta.selectedWorldMode === 'endless'
+                    ? `<div style="text-align:center;font-size:10px;font-weight:800;color:#e9d5ff;margin-top:5px;">∞ ${t(lang, 'endlessRecord', {
+                        act: Math.max(1, meta.bestEndlessAct),
+                        encounters: meta.bestEndlessEncounters,
+                      })}</div>`
                     : ''
                 }
               </div>
@@ -505,6 +537,9 @@ export class UIOverlay {
     );
     this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
       this.game.setWorldMode('realm')
+    );
+    this.root.querySelector('#mode-endless')?.addEventListener('click', () =>
+      this.game.setWorldMode('endless')
     );
     this.root.querySelector('#mode-hell')?.addEventListener('click', () =>
       this.game.setWorldMode('hell')
@@ -790,6 +825,19 @@ export class UIOverlay {
             : `<button class="buy-btn" id="btn-buy-pea" ${meta.cogs < CHARACTER_UNLOCK_COSTS.pea ? 'disabled' : ''}>⚙ ${CHARACTER_UNLOCK_COSTS.pea}</button>`
         }
       </div>
+      <div class="shop-item" style="${!act3Beaten ? 'opacity:0.7;border-style:dashed;' : 'border-color:#c084fc;'}">
+        <div class="shop-info">
+          <div class="s-name" style="color:#e9d5ff;">∞ ${t(lang, 'endlessTitle')}</div>
+          <div class="s-desc">${!act3Beaten ? `🔒 ${t(lang, 'lockedBeatAct3')}` : t(lang, 'endlessCardDesc')}</div>
+        </div>
+        ${
+          meta.endlessUnlocked
+            ? `<button class="buy-btn equipped" disabled>${t(lang, 'endlessUnlockedBadge')}</button>`
+            : !act3Beaten
+            ? `<button class="buy-btn" disabled>🔒</button>`
+            : `<button class="buy-btn" id="btn-buy-endless" ${meta.cogs < CHARACTER_UNLOCK_COSTS.endless ? 'disabled' : ''}>⚙ ${CHARACTER_UNLOCK_COSTS.endless}</button>`
+        }
+      </div>
     `;
 
     let bodyHtml = '';
@@ -898,6 +946,9 @@ export class UIOverlay {
     });
     this.root.querySelector('#btn-buy-pea')?.addEventListener('click', () => {
       this.game.unlockCharacter('pea');
+    });
+    this.root.querySelector('#btn-buy-endless')?.addEventListener('click', () => {
+      this.game.unlockEndlessMode();
     });
     this.root.querySelector('#btn-forge-ach')?.addEventListener('click', () =>
       this.game.openAchievements()
@@ -1070,9 +1121,13 @@ export class UIOverlay {
     const totalSkills = Object.values(run.skills).reduce((a, b) => a + b, 0);
 
     const nlStage = lang === 'nl' && !run.tutorial.active ? STAGE_NL[currentStage.stageIndex] : undefined;
-    const stageLabel = run.tutorial.active
+    const baseStageLabel = run.tutorial.active
       ? t(lang, 'tutTitle')
       : nlStage?.stageLabel ?? currentStage.stageLabel;
+    const stageLabel =
+      !run.tutorial.active && run.worldMode === 'endless'
+        ? `∞ E${run.actIndex + 1} • ${baseStageLabel}`
+        : baseStageLabel;
 
     const inspected = run.inspectedEnemyId
       ? this.game.enemies.find((e) => e.id === run.inspectedEnemyId && e.active)
@@ -1122,7 +1177,7 @@ export class UIOverlay {
     const resReady = run.resonanceCharge >= run.resonanceMaxCharge;
     const phaseText =
       run.phase === 'exit_select'
-        ? `🚪 ${t(lang, 'exitPhaseHint')}`
+        ? `🚪 ${t(lang, 'exitPhaseHintPenalty', { dmg: this.game.getExitGateMissDamage() })}`
         : run.phase === 'aim'
         ? resReady
           ? t(lang, 'cueResonanceReady')
@@ -1218,7 +1273,7 @@ export class UIOverlay {
     // Tutorial Coaching Card (when tutorial is active & not finished & no enemy inspected)
     let tutorialHtml = '';
     if (run.tutorial.active && !run.tutorial.stepCompleted && !inspected) {
-      const stepNum = Math.min(3, run.tutorial.step) + 1;
+      const stepNum = Math.min(4, run.tutorial.step) + 1;
       tutorialHtml = `
         <div class="tutorial-coach">
           <div class="tutorial-coach-head">
@@ -1414,6 +1469,9 @@ export class UIOverlay {
     this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
       this.game.setWorldMode('realm')
     );
+    this.root.querySelector('#mode-endless')?.addEventListener('click', () =>
+      this.game.setWorldMode('endless')
+    );
     this.root.querySelector('#mode-hell')?.addEventListener('click', () =>
       this.game.setWorldMode('hell')
     );
@@ -1548,7 +1606,9 @@ export class UIOverlay {
       .join('');
 
     const actBadge =
-      run.worldMode === 'hell'
+      run.worldMode === 'endless'
+        ? `∞ ${t(lang, 'endlessActLabel', { num: run.actIndex + 1 })}`
+        : run.worldMode === 'hell'
         ? run.actIndex >= 3
           ? t(lang, 'hellAct4Label')
           : `🔥 ${t(lang, 'hellActLabel', { num: run.actIndex + 1 })}`
@@ -1582,7 +1642,9 @@ export class UIOverlay {
           ${
             isFreshActEntry
               ? `<button class="primary-cta" id="btn-start-act">${
-                  run.actIndex >= 3
+                  run.worldMode === 'endless'
+                    ? `∞ ${t(lang, 'mapNextAct', { num: run.actIndex + 1 })}`
+                    : run.actIndex >= 3
                     ? run.worldMode === 'hell'
                       ? t(lang, 'enterHellAct4')
                       : t(lang, 'enterSecretAct')
@@ -1988,7 +2050,15 @@ export class UIOverlay {
 
         <div class="slate-box" style="text-align:left;margin:6px 0;">
           <h3>${t(lang, 'ledgerTitle')}</h3>
-          <p>${t(lang, 'stageReached')}: <b>${stageLabel} — ${stageTitle}</b></p>
+          ${
+            run.worldMode === 'endless'
+              ? `
+                <p style="color:#e9d5ff;">${t(lang, 'endlessActReached')}: <b>∞ Act ${run.actIndex + 1}</b> (${stageTitle})</p>
+                <p>${t(lang, 'endlessEncountersCleared')}: <b>${run.endlessEncountersCleared}</b></p>
+                <p style="color:#c084fc;">${t(lang, 'endlessBestRecordLabel')}: <b>Act ${Math.max(1, meta.bestEndlessAct)} • ${meta.bestEndlessEncounters}</b></p>
+              `
+              : `<p>${t(lang, 'stageReached')}: <b>${stageLabel} — ${stageTitle}</b></p>`
+          }
           <p>${t(lang, 'ascTier')}: <b>Ascension ${run.ascension}</b> ${
             victory && run.ascension < 10 ? `<span style="color:#4ade80;">${t(lang, 'nextAscUnlocked')}</span>` : ''
           }</p>

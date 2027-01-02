@@ -836,7 +836,7 @@ export function getPrologueForVictories(victories: number): StorySequence {
 export function getVictoryEpilogue(
   victoriesAfterWin: number,
   defeatedSecretArchivist: boolean,
-  worldMode: 'realm' | 'hell' = 'realm',
+  worldMode: 'realm' | 'hell' | 'endless' = 'realm',
   defeatedDevil = false
 ): Record<'en' | 'nl', { title: string; body: string }> {
   if (defeatedDevil) {

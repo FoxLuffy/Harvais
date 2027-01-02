@@ -105,14 +105,16 @@ const EN: Dict = {
   tutCompleteDesc: 'You mastered slingshot bounces, mandatory hero handoffs, Volatile Pigments, and Resonance Combos!',
   tutReward: '+30 Aether-Cogs awarded to your Forge pouch!',
   tutStartReal: 'START REAL EXPEDITION',
-  tutStep1Title: 'STEP 1/4 — HARV & SLINGSHOT AIM',
+  tutStep1Title: 'STEP 1/5 — HARV & SLINGSHOT AIM',
   tutStep1Desc: 'Drag BACK anywhere in the arena to aim Harv’s dotted bounce line at the Training Knight and release! Notice his fiery Scorched Exhaust trail.',
-  tutStep2Title: 'STEP 2/4 — MANDATORY SWITCH & AIS’S PIGMENTS',
+  tutStep2Title: 'STEP 2/5 — MANDATORY SWITCH & AIS’S PIGMENTS',
   tutStep2Desc: 'Heroes MUST alternate every turn—now it’s Ais’s turn! Pick a Pigment below (try Crimson or Cobalt) and launch Ais into an enemy to coat it.',
-  tutStep3Title: 'STEP 3/4 — RESONANCE COMBO!',
+  tutStep3Title: 'STEP 3/5 — RESONANCE COMBO!',
   tutStep3Desc: 'It’s Harv’s turn again! Aim Harv directly INTO Ais (watch for the golden ⚡ RESONANCE COMBO ring!) to billiard-launch her at 1.4× speed with a shockwave!',
-  tutStep4Title: 'STEP 4/4 — INSPECT TELEGRAPHS & FINISH',
-  tutStep4Desc: 'Tap any enemy to inspect its red danger telegraph, then wipe out the remaining dummies to graduate from the Proving Grounds!',
+  tutStep4Title: 'STEP 4/5 — INSPECT TELEGRAPHS & CLEAR ARENA',
+  tutStep4Desc: 'Tap any enemy to inspect its red danger telegraph, then wipe out the remaining dummies to unlock the Exit Gate!',
+  tutStep5Title: 'STEP 5/5 — EXIT GATES & MISS PENALTY',
+  tutStep5Desc: 'After every win, slingshot into an open TOP EXIT GATE to travel the World Map! Careful: stopping short and missing the gate deals HP damage (-5 HP here, more in real runs)!',
   tutLockedToast: 'Mandatory Switch! {hero} acts this turn.',
   relayFloat: 'RELAY BOOST!',
 
@@ -133,8 +135,12 @@ const EN: Dict = {
   mapClose: 'Back to Arena',
   exitBannerTitle: 'EXIT GATES OPEN!',
   exitBannerSub: 'Slingshot & bounce into your chosen World Map gate! Grab bonus ⚙ on the way!',
+  exitPenaltySub: 'Bounce into an open gate! Missing every gate deals -{dmg} HP!',
   exitPhaseHint: 'Bounce into a glowing TOP EXIT GATE to travel!',
+  exitPhaseHintPenalty: 'Enter a glowing EXIT GATE! Missing deals -{dmg} HP!',
   exitRetryHint: 'Missed the gate! Drag to shoot again!',
+  exitMissedPenalty: '⚠ MISSED GATE! -{dmg} HP',
+  exitGateDeathReason: 'Your Iron-Steed stalled short of the Exit Gate and the collapsing arena finished the squad.',
   eliteBannerTag: 'ELITE ENCOUNTER • 2× COGS & RARE SPOILS',
 
   // Events
@@ -297,6 +303,17 @@ const EN: Dict = {
   cueResonanceReady: '⚡ RESONANCE READY! Aim into your partner!',
   cuePeaTip: '🥜 Bounce off Pea for +45% Speed & +1⚡!',
   cueChargeResonance: 'Hit foes to charge ⚡ Resonance ({cur}/{max})',
+
+  // Endless Mode
+  endlessModeBtn: '∞ ENDLESS',
+  endlessTitle: 'Endless Gauntlet Mode',
+  endlessCardDesc: 'Infinite looping Acts cycling through ALL 9 realms & hellish biomes with escalating HP/DMG scaling and persistent high scores!',
+  endlessActLabel: 'ENDLESS ACT {num}',
+  endlessRecord: 'Best Record: Act {act} • {encounters} Encounters',
+  endlessUnlockedBadge: 'UNLOCKED',
+  endlessActReached: 'Endless Act Reached',
+  endlessEncountersCleared: 'Encounters Cleared',
+  endlessBestRecordLabel: 'All-Time Endless Best',
 };
 
 const NL: Dict = {
@@ -402,14 +419,16 @@ const NL: Dict = {
   tutCompleteDesc: 'Je beheerst nu stuiterschoten, verplicht wisselen, Vluchtige Pigmenten en Resonantie-Combo’s!',
   tutReward: '+30 Ether-Tandwielen toegevoegd aan je Smidse-buidel!',
   tutStartReal: 'START ECHTE EXPEDITIE',
-  tutStep1Title: 'STAP 1/4 — HARV & KATAPULT-RICHTEN',
+  tutStep1Title: 'STAP 1/5 — HARV & KATAPULT-RICHTEN',
   tutStep1Desc: 'Sleep TERUG op het scherm om Harvs stippellijn op de Oefenridder te richten en laat los! Let op zijn brandende Uitlaatspoor.',
-  tutStep2Title: 'STAP 2/4 — VERPLICHT WISSELEN & AIS’ PIGMENTEN',
+  tutStep2Title: 'STAP 2/5 — VERPLICHT WISSELEN & AIS’ PIGMENTEN',
   tutStep2Desc: 'Helden wisselen elke beurt VERPLICHT—nu is Ais aan zet! Kies onderaan een Pigment (bijv. Karmozijn of Kobalt) en schiet Ais op een vijand om verf aan te brengen.',
-  tutStep3Title: 'STAP 3/4 — RESONANTIE-COMBO!',
+  tutStep3Title: 'STAP 3/5 — RESONANTIE-COMBO!',
   tutStep3Desc: 'Harv is weer aan zet! Richt Harv recht OP Ais (zie de gouden ⚡ RESONANTIE-COMBO ring!) om haar met 1,4× snelheid en een schokgolf af te vuren!',
-  tutStep4Title: 'STAP 4/4 — INSPECTEER GEVAREN & MAAK HET AF',
-  tutStep4Desc: 'Tik op een vijand om zijn rode aanvalszone te inspecteren en schakel daarna alle overgebleven poppen uit om te slagen!',
+  tutStep4Title: 'STAP 4/5 — INSPECTEER GEVAREN & ZUIVER ARENA',
+  tutStep4Desc: 'Tik op een vijand om zijn rode aanvalszone te inspecteren en schakel daarna alle overgebleven poppen uit om de Uitgangspoort te openen!',
+  tutStep5Title: 'STAP 5/5 — UITGANGSPOORTEN & MISSER-STRAF',
+  tutStep5Desc: 'Schiet na elk gevecht door een open UITGANGSPOORT bovenaan om verder te reizen! Pas op: haal je de poort niet, dan krijg je HP-schade (-5 HP hier, meer in echte runs)!',
   tutLockedToast: 'Verplicht wisselen! {hero} is nu aan zet.',
   relayFloat: 'ESTAFETTE-BOOST!',
 
@@ -430,8 +449,12 @@ const NL: Dict = {
   mapClose: 'Terug naar Arena',
   exitBannerTitle: 'UITGANGSPOORTEN OPEN!',
   exitBannerSub: 'Schiet en stuiter door jouw gekozen Wereldkaart-poort! Pak onderweg bonus ⚙!',
+  exitPenaltySub: 'Stuiter door een open poort! Mis je elke poort, dan verlies je -{dmg} HP!',
   exitPhaseHint: 'Stuiter door een gloeiende UITGANGSPOORT bovenaan!',
+  exitPhaseHintPenalty: 'Haal een gloeiende UITGANGSPOORT! Missen kost -{dmg} HP!',
   exitRetryHint: 'Poort gemist! Sleep om opnieuw te schieten!',
+  exitMissedPenalty: '⚠ POORT GEMIST! -{dmg} HP',
+  exitGateDeathReason: 'Je IJzerros viel stil vóór de Uitgangspoort en de instortende arena velde je team.',
   eliteBannerTag: 'ELITE-GEVECHT • 2× TANDWIELEN & ZELDZAME BUIT',
 
   // Events
@@ -594,6 +617,17 @@ const NL: Dict = {
   cueResonanceReady: '⚡ RESONANTIE KLAAR! Richt op je partner!',
   cuePeaTip: '🥜 Stuiter tegen Pea voor +45% Snelheid & +1⚡!',
   cueChargeResonance: 'Raak vijanden voor ⚡ Resonantie ({cur}/{max})',
+
+  // Endless Mode
+  endlessModeBtn: '∞ EINDELOOS',
+  endlessTitle: 'Eindeloze Spitsroeden-Modus',
+  endlessCardDesc: 'Oneindige Aktes door ALLE 9 rijken & helse gebieden met oplopende HP/schade-schaling en blijvende highscores!',
+  endlessActLabel: 'EINDELOOS AKTE {num}',
+  endlessRecord: 'Record: Akte {act} • {encounters} Gevechten',
+  endlessUnlockedBadge: 'VRIJGESPEELD',
+  endlessActReached: 'Bereikte Eindeloze Akte',
+  endlessEncountersCleared: 'Gewonnen Gevechten',
+  endlessBestRecordLabel: 'All-Time Eindeloos Record',
 };
 
 const TABLES: Record<Language, Dict> = { en: EN, nl: NL };

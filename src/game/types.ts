@@ -18,7 +18,7 @@ export type EngineModId =
   | 'scorch_jet'
   | 'resonance_dynamo';
 
-export type WorldMode = 'realm' | 'hell';
+export type WorldMode = 'realm' | 'hell' | 'endless';
 
 export type BiomeId =
   | 'turnpike'
@@ -477,6 +477,9 @@ export interface MetaProgress {
   hellUnlocked: boolean;
   hellAct4Unlocked: boolean;
   devilDefeated: boolean;
+  endlessUnlocked: boolean;
+  bestEndlessAct: number;
+  bestEndlessEncounters: number;
   selectedWorldMode: WorldMode;
   achievements: string[];
 }
@@ -579,6 +582,7 @@ export interface RunState {
   reactionCountThisTurn: number;
   secretActEntered: boolean;
   worldMode: WorldMode;
+  endlessEncountersCleared: number;
   tookHpDamageThisBattle: boolean;
   resonanceCountThisBattle: number;
   reviveUsedThisRun: boolean;

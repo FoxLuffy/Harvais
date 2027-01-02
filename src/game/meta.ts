@@ -67,6 +67,7 @@ export const PIGMENT_CATALOG: Record<
 export const CHARACTER_UNLOCK_COSTS = {
   lil: 420,
   pea: 550,
+  endless: 380,
 } as const;
 
 export const ENGINE_MOD_CATALOG: Record<
@@ -185,6 +186,9 @@ export function createDefaultMeta(): MetaProgress {
     hellUnlocked: false,
     hellAct4Unlocked: false,
     devilDefeated: false,
+    endlessUnlocked: false,
+    bestEndlessAct: 0,
+    bestEndlessEncounters: 0,
     selectedWorldMode: 'realm',
     achievements: [],
   };
@@ -227,7 +231,15 @@ export function loadMetaProgress(): MetaProgress {
       peaUnlocked: Boolean(parsed.peaUnlocked),
       peaEquipped: Boolean(parsed.peaUnlocked && parsed.peaEquipped),
       tutorialSkipped: Boolean(parsed.tutorialSkipped),
-      selectedWorldMode: parsed.selectedWorldMode === 'hell' && parsed.hellUnlocked ? 'hell' : 'realm',
+      endlessUnlocked: Boolean(parsed.endlessUnlocked),
+      bestEndlessAct: Number(parsed.bestEndlessAct ?? 0),
+      bestEndlessEncounters: Number(parsed.bestEndlessEncounters ?? 0),
+      selectedWorldMode:
+        parsed.selectedWorldMode === 'hell' && parsed.hellUnlocked
+          ? 'hell'
+          : parsed.selectedWorldMode === 'endless' && parsed.endlessUnlocked
+          ? 'endless'
+          : 'realm',
     };
   } catch {
     return createDefaultMeta();

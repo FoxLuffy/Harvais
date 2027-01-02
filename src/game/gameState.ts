@@ -252,6 +252,7 @@ export class HarvaisGame {
       reactionCountThisTurn: 0,
       secretActEntered: false,
       worldMode: this.meta.selectedWorldMode ?? 'realm',
+      endlessEncountersCleared: 0,
       tookHpDamageThisBattle: false,
       resonanceCountThisBattle: 0,
       reviveUsedThisRun: false,
@@ -417,12 +418,26 @@ export class HarvaisGame {
 
   public setWorldMode(mode: WorldMode): void {
     if (mode === 'hell' && !this.meta.hellUnlocked) return;
+    if (mode === 'endless' && !this.meta.endlessUnlocked) return;
     if (this.meta.selectedWorldMode === mode) return;
     sfx.unlock();
     sfx.playUiClick();
     this.meta.selectedWorldMode = mode;
     saveMetaProgress(this.meta);
     this.emitUI();
+  }
+
+  public unlockEndlessMode(): boolean {
+    if (this.meta.victories < 1 || this.meta.endlessUnlocked) return false;
+    const cost = CHARACTER_UNLOCK_COSTS.endless;
+    if (this.meta.cogs < cost) return false;
+    this.meta.cogs -= cost;
+    this.meta.endlessUnlocked = true;
+    this.meta.selectedWorldMode = 'endless';
+    saveMetaProgress(this.meta);
+    sfx.playVictory();
+    this.emitUI();
+    return true;
   }
 
   public openAchievements(): void {
@@ -648,12 +663,23 @@ export class HarvaisGame {
     this.run = this.createInitialRunState();
     this.run.screen = 'playing';
     this.run.ascension = this.meta.selectedAscension;
-    this.run.worldMode = this.meta.hellUnlocked ? this.meta.selectedWorldMode : 'realm';
+    this.run.worldMode =
+      this.meta.selectedWorldMode === 'hell' && this.meta.hellUnlocked
+        ? 'hell'
+        : this.meta.selectedWorldMode === 'endless' && this.meta.endlessUnlocked
+        ? 'endless'
+        : 'realm';
     this.run.actIndex = 0;
+    this.run.endlessEncountersCleared = 0;
     this.run.worldMap = generateActMap(0, this.meta.victories, this.run.worldMode);
     this.run.currentNodeType = 'combat';
     this.run.hasChromaticKey = false;
     this.run.secretRiftSeenThisRun = false;
+
+    if (this.run.worldMode === 'endless' && this.meta.bestEndlessAct < 1) {
+      this.meta.bestEndlessAct = 1;
+      saveMetaProgress(this.meta);
+    }
 
     this.heroes = createSquadHeroes(this.meta);
     this.run.selectedHero = this.heroes[0].heroId;
@@ -844,8 +870,22 @@ export class HarvaisGame {
     }
     this.run.draftChoices = [];
 
-    // Boss defeated? Advance to next Act World Map, Act IV, or Victory!
+    // Boss defeated? Advance to next Act World Map, Act IV, Endless Loop, or Victory!
     if (this.run.currentNodeType === 'boss') {
+      if (this.run.worldMode === 'endless') {
+        this.run.actIndex++;
+        if (this.run.actIndex + 1 > this.meta.bestEndlessAct) {
+          this.meta.bestEndlessAct = this.run.actIndex + 1;
+          saveMetaProgress(this.meta);
+        }
+        this.run.worldMap = generateActMap(this.run.actIndex, this.meta.victories, 'endless');
+        this.run.currentNodeType = 'combat';
+        this.run.screen = 'world_map';
+        this.mapReturnScreen = 'playing';
+        this.persistActiveRun();
+        this.emitUI();
+        return;
+      }
       if (this.run.actIndex >= 3) {
         this.triggerVictory(true, this.run.worldMode === 'hell');
         return;
@@ -928,12 +968,16 @@ export class HarvaisGame {
     if (
       !wasSecretRoom &&
       this.meta.victories >= 1 &&
-      !this.run.hasChromaticKey &&
-      this.run.actIndex < 3 &&
+      (this.run.worldMode === 'endless' || (!this.run.hasChromaticKey && this.run.actIndex < 3)) &&
       curNode.row >= 1 &&
       curNode.row <= 5
     ) {
-      const chance = !this.run.secretRiftSeenThisRun && curNode.row >= 4 ? 0.85 : 0.38;
+      const chance =
+        this.run.worldMode === 'endless'
+          ? 0.28
+          : !this.run.secretRiftSeenThisRun && curNode.row >= 4
+          ? 0.85
+          : 0.38;
       if (Math.random() < chance) {
         spawnSecretDoor = true;
         this.run.secretRiftSeenThisRun = true;
@@ -973,13 +1017,40 @@ export class HarvaisGame {
       t(this.meta.language, 'exitBannerTitle'),
       spawnSecretDoor
         ? t(this.meta.language, 'exitSecretHintSub')
-        : t(this.meta.language, 'exitBannerSub')
+        : t(this.meta.language, 'exitPenaltySub', { dmg: this.getExitGateMissDamage() })
     );
     this.persistActiveRun();
     this.emitUI();
   }
 
+  public getExitGateMissDamage(): number {
+    if (this.run.tutorial.active) return 5;
+    return 8 + Math.min(12, this.run.actIndex * 2);
+  }
+
   public enterMapNode(nodeId: string): void {
+    // Completing Tutorial Step 5/5 by bouncing cleanly through the Graduation Exit Gate!
+    if (nodeId === '__TUTORIAL_GRADUATE__') {
+      const firstClear = !this.meta.tutorialCompleted;
+      this.meta.tutorialCompleted = true;
+      if (firstClear) {
+        this.meta.cogs += 30;
+        this.run.cogsEarnedThisRun += 30;
+      }
+      saveMetaProgress(this.meta);
+      this.exitGates = [];
+      this.bonusOrbs = [];
+      this.run.tutorial.stepCompleted = true;
+      this.run.phase = 'stage_clear';
+      sfx.playVictory();
+      this.showBanner(
+        t(this.meta.language, 'tutCompleteTitle'),
+        firstClear ? t(this.meta.language, 'tutReward') : undefined
+      );
+      this.emitUI();
+      return;
+    }
+
     if (!this.run.worldMap) return;
 
     // Entering a hidden Side-Door Secret Rift! Keep worldMap.currentNodeId intact so we resume the Act after!
@@ -1365,7 +1436,11 @@ export class HarvaisGame {
     if (!ok) return;
     this.run.reviveUsedThisRun = true;
     this.run.screen = 'playing';
-    this.run.phase = 'aim';
+    const isExitRevive =
+      this.exitGates.length > 0 && this.enemies.filter((e) => e.active).length === 0;
+    this.run.phase = isExitRevive ? 'exit_select' : 'aim';
+    this.exitLaunchInFlight = false;
+    this.exitGateTransitioning = false;
     this.run.partyHp = Math.max(25, Math.round(this.run.partyMaxHp * 0.45));
     this.run.partyShield += 15;
     this.run.endReason = undefined;
@@ -1550,10 +1625,15 @@ export class HarvaisGame {
       this.run.selectedHero = h0.heroId;
     }
 
-    // Spawn enemies + Ascension / Elite / Highway to Hell scaling
+    // Spawn enemies + Ascension / Elite / Highway to Hell / Endless Mode scaling!
     const asc = getAscensionMultipliers(this.run.ascension);
     const isHell = this.run.worldMode === 'hell';
-    let elitePromotions = asc.extraElites + (isEliteNode ? 2 : 0) + (isHell ? 1 : 0);
+    const isEndless = this.run.worldMode === 'endless';
+    let elitePromotions =
+      asc.extraElites +
+      (isEliteNode ? 2 : 0) +
+      (isHell ? 1 : 0) +
+      (isEndless ? Math.min(3, Math.floor(this.run.actIndex / 2)) : 0);
     this.enemies = this.currentStage.spawns.map((s) => {
       let makeElite = Boolean(s.isElite);
       if (!makeElite && elitePromotions > 0 && !this.currentStage.isBoss) {
@@ -1567,6 +1647,15 @@ export class HarvaisGame {
         enemy.hp = enemy.maxHp;
         if (enemy.intent.damage > 0) {
           enemy.intent.damage = Math.round(enemy.intent.damage * 1.18);
+        }
+      } else if (isEndless && this.run.actIndex > 0) {
+        // Endless Mode scales progressively every Act!
+        const hpScale = 1 + this.run.actIndex * 0.24;
+        const dmgScale = 1 + this.run.actIndex * 0.14;
+        enemy.maxHp = Math.round(enemy.maxHp * hpScale);
+        enemy.hp = enemy.maxHp;
+        if (enemy.intent.damage > 0) {
+          enemy.intent.damage = Math.round(enemy.intent.damage * dmgScale);
         }
       }
       return enemy;
@@ -1975,7 +2064,7 @@ export class HarvaisGame {
       return;
     }
 
-    // If hero stops without reaching a gate, let them shoot again cleanly!
+    // If hero stops WITHOUT entering an Exit Gate -> PUNISH with direct Health Damage!
     const stillMoving = this.heroes.some((h) => Math.hypot(h.vx, h.vy) > 26);
     if (!stillMoving || this.launchElapsed > 4.5) {
       for (const h of this.heroes) {
@@ -1983,7 +2072,40 @@ export class HarvaisGame {
         h.vy = 0;
       }
       this.exitLaunchInFlight = false;
-      this.spawnFloat(270, 480, t(this.meta.language, 'exitRetryHint'), '#fde047', 1.0);
+
+      const penalty = this.getExitGateMissDamage();
+      sfx.playEnemyAttack();
+      this.addShake(11);
+      for (const h of this.heroes) h.hitFlash = 1;
+
+      if (this.run.tutorial.active) {
+        // Tutorial teaches the penalty safely without letting the player die
+        this.run.partyHp = Math.max(10, this.run.partyHp - penalty);
+        this.spawnFloat(
+          270,
+          440,
+          t(this.meta.language, 'exitMissedPenalty', { dmg: penalty }),
+          '#ef4444',
+          1.2,
+          true
+        );
+      } else {
+        this.run.partyHp = Math.max(0, this.run.partyHp - penalty);
+        this.spawnFloat(
+          270,
+          440,
+          t(this.meta.language, 'exitMissedPenalty', { dmg: penalty }),
+          '#ef4444',
+          1.25,
+          true
+        );
+        if (this.run.partyHp <= 0) {
+          this.triggerDefeat(t(this.meta.language, 'exitGateDeathReason'));
+          return;
+        }
+      }
+
+      this.persistActiveRun();
       this.emitUI();
     }
   }
@@ -3864,17 +3986,59 @@ export class HarvaisGame {
     sfx.playStageClear();
 
     if (this.run.tutorial.active) {
-      const firstClear = !this.meta.tutorialCompleted;
-      this.meta.tutorialCompleted = true;
-      if (firstClear) {
-        this.meta.cogs += 30;
-        this.run.cogsEarnedThisRun += 30;
+      // Transition to Tutorial Step 5/5: Practice bouncing through an open Exit Gate (with miss penalty)!
+      this.run.tutorial.step = 4;
+      this.run.phase = 'exit_select';
+      this.run.lockedHero = null;
+      this.exitLaunchInFlight = false;
+      this.exitGateTransitioning = false;
+      this.enemies = [];
+      this.afterimages = [];
+      this.exhaustNodes = [];
+      this.paintedWalls = [];
+
+      this.exitGates = [
+        {
+          nodeId: '__TUTORIAL_GRADUATE__',
+          nodeType: 'boss',
+          side: 'top',
+          x: 270,
+          width: 170,
+          color: '#4ade80',
+          icon: '🎓',
+          labelEn: 'GRADUATE',
+          labelNl: 'GESLAAGD',
+        },
+      ];
+      const { pegs, orbs } = buildExitArenaPegsAndOrbs(1);
+      this.obstacles = pegs;
+      this.bonusOrbs = orbs;
+
+      const launcher = this.getHero(this.run.selectedHero) ?? this.heroes[0];
+      const partner = this.heroes.find((h) => h.id !== launcher.id);
+      if (launcher) {
+        launcher.x = 270;
+        launcher.y = 720;
+        launcher.vx = 0;
+        launcher.vy = 0;
+        launcher.angle = -Math.PI / 2;
       }
-      saveMetaProgress(this.meta);
-      this.run.tutorial.stepCompleted = true;
-      this.showBanner(t(this.meta.language, 'tutCompleteTitle'), firstClear ? t(this.meta.language, 'tutReward') : undefined);
+      if (partner) {
+        partner.x = 108;
+        partner.y = 755;
+        partner.vx = 0;
+        partner.vy = 0;
+      }
       this.emitUI();
       return;
+    }
+
+    if (this.run.worldMode === 'endless') {
+      this.run.endlessEncountersCleared++;
+      if (this.run.endlessEncountersCleared > this.meta.bestEndlessEncounters) {
+        this.meta.bestEndlessEncounters = this.run.endlessEncountersCleared;
+        saveMetaProgress(this.meta);
+      }
     }
 
     // Par-Turn speed bonus (Gold Crowns + Aether-Cogs)!
@@ -3950,6 +4114,26 @@ export class HarvaisGame {
     this.run.stageClearSummary = null;
 
     if (this.run.tutorial.active) {
+      this.emitUI();
+      return;
+    }
+    // If Endless Mode -> ALWAYS draft spoils & keep climbing forever (never auto-ends!)
+    if (this.run.worldMode === 'endless') {
+      const highRarity =
+        this.run.currentNodeType === 'boss' ||
+        this.run.currentNodeType === 'elite' ||
+        this.run.currentNodeType === 'secret';
+      this.run.draftChoices = rollDraftChoices(
+        this.run.skills,
+        this.meta,
+        highRarity,
+        this.getActiveHeroIds(),
+        this.isPeaActive()
+      );
+      this.run.adDraftRerollUsedThisDraft = false;
+      this.run.pendingPostDraftExit = true;
+      this.run.screen = 'draft';
+      this.persistActiveRun();
       this.emitUI();
       return;
     }
