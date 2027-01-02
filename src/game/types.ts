@@ -3,7 +3,11 @@ export interface Vec2 {
   y: number;
 }
 
-export type HeroId = 'harv' | 'ais';
+export type HeroId = 'harv' | 'ais' | 'lil';
+
+export type CompanionId = 'pea';
+
+export type LilStance = 'pounce' | 'foxfire' | 'howl';
 
 export type PigmentType = 'crimson' | 'cobalt' | 'amber' | 'viridian' | 'violet' | 'obsidian';
 
@@ -182,7 +186,7 @@ export interface ArenaObstacle {
 
 export interface PhysicsBody {
   id: string;
-  kind: 'hero' | 'enemy' | 'afterimage';
+  kind: 'hero' | 'enemy' | 'afterimage' | 'pea';
   x: number;
   y: number;
   vx: number;
@@ -199,6 +203,14 @@ export interface PhysicsBody {
   immovable?: boolean;
 }
 
+export interface PeaEntity extends PhysicsBody {
+  kind: 'pea';
+  cloneIndex: number;
+  hitCooldown: number;
+  hitFlash: number;
+  teleportAnim: number;
+}
+
 export interface HeroEntity extends PhysicsBody {
   kind: 'hero';
   heroId: HeroId;
@@ -211,6 +223,10 @@ export interface HeroEntity extends PhysicsBody {
   activePigment: PigmentType;
   coatedPigment: PigmentType | null;
   coatedTurns: number;
+  // Lil's active feral stance
+  lilStance: LilStance;
+  // Buff granted when bouncing off Pea!
+  peaBoostCharges: number;
   // Visual state
   hitFlash: number;
   resonanceGlow: number;
@@ -289,6 +305,7 @@ export interface EnemyEntity extends PhysicsBody {
   pigment: PigmentType | null;
   pigmentStacks: number;
   poisonTurns: number;
+  bleedStacks: number;
   intent: EnemyIntent;
   intentIndex: number;
   phase: number; // for multi-phase bosses
@@ -398,12 +415,13 @@ export interface SkillDef {
   id: string;
   name: string;
   rarity: SkillRarity;
-  tag: 'HARV' | 'AIS' | 'SYNERGY' | 'RELIC';
+  tag: 'HARV' | 'AIS' | 'LIL' | 'PEA' | 'SYNERGY' | 'RELIC';
   description: string;
   flavor: string;
   maxStacks: number;
   unlockCost?: number; // If defined, must be unlocked in Forge & Palette first
   requiredAchievement?: string; // If defined, only purchasable in Forge & Palette after unlocking this achievement!
+  requiresHero?: HeroId | 'pea'; // Only rolls in drafts when this character is in the active squad!
   icon: string;
 }
 
@@ -447,6 +465,12 @@ export interface MetaProgress {
   language: Language;
   showStory: boolean;
   tutorialCompleted: boolean;
+  tutorialSkipped: boolean;
+  seenCharTutorials: string[];
+  unlockedHeroes: HeroId[];
+  selectedDuo: [HeroId, HeroId];
+  peaUnlocked: boolean;
+  peaEquipped: boolean;
   trueVictories: number;
   secretBossesDefeated: string[];
   discoveredBiomes: BiomeId[];
@@ -479,13 +503,13 @@ export interface TrajectoryResult {
   points: Vec2[];
   bouncePoint: Vec2 | null;
   firstHitBodyId: string | null;
-  firstHitKind: 'enemy' | 'ally' | null;
+  firstHitKind: 'enemy' | 'ally' | 'pea' | null;
   firstHitPoint: Vec2 | null;
   hitGateId?: string | null;
 }
 
 export interface StoryLine {
-  speaker: 'harv' | 'ais' | 'narrator' | 'boss';
+  speaker: 'harv' | 'ais' | 'lil' | 'pea' | 'narrator' | 'boss';
   speakerName: Record<Language, string>;
   portraitIcon: string;
   accentColor: string;
@@ -578,6 +602,7 @@ export interface SavedRunSnapshot {
   run: RunState;
   currentStage: StageBlueprint;
   heroes: HeroEntity[];
+  peas?: PeaEntity[];
   enemies: EnemyEntity[];
   obstacles: ArenaObstacle[];
   exitGates: ExitGate[];

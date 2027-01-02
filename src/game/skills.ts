@@ -1,4 +1,4 @@
-import type { Language, MetaProgress, SkillDef } from './types';
+import type { HeroId, Language, MetaProgress, SkillDef } from './types';
 
 export const SKILL_POOL: SkillDef[] = [
   // === SYNERGY & BREAK-THE-GAME CORE ===
@@ -200,7 +200,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '♛',
     maxStacks: 1,
-    unlockCost: 130,
+    unlockCost: 220,
     description: 'Resonance Combos launch BOTH heroes into Overdrive (+35% speed, +50% dmg) and trigger Crimson + Cobalt reactions simultaneously!',
     flavor: 'Transmutes leaden momentum into pure golden chaos.',
   },
@@ -211,7 +211,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '⌘',
     maxStacks: 1,
-    unlockCost: 160,
+    unlockCost: 260,
     description: 'First enemy hit each turn loses ALL Armor and takes ×2.0 damage for the rest of the turn.',
     flavor: '“Have you tried turning their firewall off with a motorcycle?”',
   },
@@ -222,7 +222,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '∞',
     maxStacks: 1,
-    unlockCost: 180,
+    unlockCost: 300,
     description: 'Heroes ignore 40% of floor friction and gain +4 max bounces. Every 4th bounce fires a Homing Chromatic Bolt.',
     flavor: 'Banned by three guilds and two laws of thermodynamics.',
   },
@@ -357,7 +357,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '👑',
     maxStacks: 1,
-    unlockCost: 120,
+    unlockCost: 220,
     requiredAchievement: 'ach_first_crown',
     description: 'Both heroes gain +28% total collision damage and +2 max bounces permanently during the run.',
     flavor: 'Salvaged straight off the V-16 royal manifold.',
@@ -369,7 +369,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'HARV',
     icon: '🌋',
     maxStacks: 1,
-    unlockCost: 135,
+    unlockCost: 240,
     requiredAchievement: 'ach_foundry_breaker',
     description: 'Harv’s Scorched Exhaust deals ×2.0 damage and leaves blazing magma pools lasting twice as long!',
     flavor: 'Leaves glowing footprints in solid basalt.',
@@ -381,7 +381,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'SYNERGY',
     icon: '🌌',
     maxStacks: 1,
-    unlockCost: 140,
+    unlockCost: 250,
     requiredAchievement: 'ach_secret_hunter',
     description: 'Teleporting or bouncing off Prism Pillars unleashes a 65-DMG Astral Pulse around the hero and grants +10 Shield.',
     flavor: 'Keeps both wheels firmly inside at least two dimensions.',
@@ -393,7 +393,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '📖',
     maxStacks: 1,
-    unlockCost: 165,
+    unlockCost: 310,
     requiredAchievement: 'ach_archivist_bane',
     description: 'Start every battle with +25 Shield and gain +10% Crit chance across all attacks.',
     flavor: 'Dog-eared right at the part where the heroes win.',
@@ -405,7 +405,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'HARV',
     icon: '🔥',
     maxStacks: 1,
-    unlockCost: 185,
+    unlockCost: 360,
     requiredAchievement: 'ach_hell_rider',
     description: 'Harv’s velocity damage scales ×1.55 higher and launching Harv ignites nearby foes for 45 Hellfire damage!',
     flavor: 'Runs exclusively on 666-octane sulfur vapor.',
@@ -417,7 +417,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '😈',
     maxStacks: 1,
-    unlockCost: 220,
+    unlockCost: 450,
     requiredAchievement: 'ach_devil_slayer',
     description: 'All damage ×1.35, +20% Crit chance, and every Resonance Combo unleashes a free Chromatic Supernova!',
     flavor: 'Signed in wax, blood, and fine-print notary ink.',
@@ -429,7 +429,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'SYNERGY',
     icon: '🎱',
     maxStacks: 1,
-    unlockCost: 130,
+    unlockCost: 240,
     requiredAchievement: 'ach_combo_10',
     description: 'Every hit at 5× Combo or higher triggers a 45-DMG shockwave blast around the struck enemy!',
     flavor: 'Tilt warnings are for amateurs.',
@@ -441,7 +441,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'SYNERGY',
     icon: '⚡',
     maxStacks: 1,
-    unlockCost: 145,
+    unlockCost: 260,
     requiredAchievement: 'ach_resonance_master',
     description: 'Resonance Combos grant BOTH heroes +35% speed, +14 Shield, and reset their bounce counter to 0!',
     flavor: 'Rings in the exact key of vehicular mayhem.',
@@ -453,7 +453,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '🛡',
     maxStacks: 1,
-    unlockCost: 150,
+    unlockCost: 280,
     requiredAchievement: 'ach_flawless_boss',
     description: 'Start every turn with +18 Shield and deal +30% bonus damage while Party HP is full!',
     flavor: 'Pristine chrome, zero dents.',
@@ -465,7 +465,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'HARV',
     icon: '💥',
     maxStacks: 1,
-    unlockCost: 110,
+    unlockCost: 190,
     requiredAchievement: 'ach_wall_slammer',
     description: 'Enemy Wall Slams deal ×2.5 damage and shred 14 Armor on every wall impact!',
     flavor: 'The walls have been upgraded to cast iron.',
@@ -477,7 +477,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'AIS',
     icon: '🎨',
     maxStacks: 1,
-    unlockCost: 140,
+    unlockCost: 260,
     requiredAchievement: 'ach_chromatic_chain',
     description: 'Every Pigment Reaction automatically coats the nearest unpainted enemy with a Volatile Pigment!',
     flavor: 'Never runs dry, never stays inside the lines.',
@@ -489,7 +489,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '🪙',
     maxStacks: 1,
-    unlockCost: 115,
+    unlockCost: 220,
     requiredAchievement: 'ach_cog_baron',
     description: 'Defeating any enemy grants +60% bonus Gold Crowns & Aether-Cogs and restores +3 Party HP.',
     flavor: 'Prints shiny legal tender straight from defeated foes.',
@@ -512,7 +512,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'SYNERGY',
     icon: '🔋',
     maxStacks: 1,
-    unlockCost: 85,
+    unlockCost: 165,
     description: 'Start EVERY battle at FULL Resonance Charge (ready on Turn 1!) and +10% Resonance shockwave radius.',
     flavor: 'Kept topped off by Harv’s idle exhaust.',
   },
@@ -523,7 +523,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'SYNERGY',
     icon: '⟳',
     maxStacks: 2,
-    unlockCost: 95,
+    unlockCost: 180,
     description: 'Triggering a Resonance Combo immediately refunds +1 Resonance Charge per stack and boosts shockwave damage +25%.',
     flavor: 'Half the charge, double the collateral.',
   },
@@ -534,7 +534,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '🩹',
     maxStacks: 3,
-    unlockCost: 70,
+    unlockCost: 120,
     description: 'Restores 12 (+8/stack) Party HP after clearing every combat arena!',
     flavor: 'Duct tape, salve, and optimistic welding.',
   },
@@ -545,7 +545,7 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '🏷',
     maxStacks: 1,
-    unlockCost: 80,
+    unlockCost: 145,
     description: 'All mid-run Wandering Tinker Shop prices are 30% cheaper and start each run with +1 Draft Reroll!',
     flavor: 'Stolen off a notary who wasn’t looking.',
   },
@@ -556,9 +556,65 @@ export const SKILL_POOL: SkillDef[] = [
     tag: 'RELIC',
     icon: '💰',
     maxStacks: 2,
-    unlockCost: 100,
+    unlockCost: 175,
     description: 'Earn +35% (+25%/stack) more Gold Crowns from every battle and Vault!',
     flavor: 'Collect the tolls yourself for a change.',
+  },
+  // === LIL (FERAL FOXLET) & PEA (PEANUT COMPANION) SIGNATURE RELICS ===
+  {
+    id: 'relic_peanut_pod',
+    name: 'Twin-Shell Peanut Pod',
+    rarity: 'legendary',
+    tag: 'PEA',
+    icon: '🥜',
+    maxStacks: 3,
+    requiresHero: 'pea',
+    description: 'MULTIPLIES PEA! Spawns +1 extra teleporting Pea on the arena board per stack (up to 4 Peas!) & +20% Pea boost damage!',
+    flavor: 'One peanut is a snack. Four peanuts are an orbital accelerator.',
+  },
+  {
+    id: 'roasted_peanuts',
+    name: 'Honey-Roasted Ricochet',
+    rarity: 'rare',
+    tag: 'PEA',
+    icon: '✨',
+    maxStacks: 3,
+    requiresHero: 'pea',
+    description: 'Bouncing off Pea launches 3 (+1/stack) crunchy Nut-Shell Shards at foes and restores +4 (+2/stack) Party HP!',
+    flavor: 'Sweet, salty, and mildly explosive.',
+  },
+  {
+    id: 'wild_pounce_claws',
+    name: 'Razor Foxlet Claws',
+    rarity: 'common',
+    tag: 'LIL',
+    icon: '🦊',
+    maxStacks: 3,
+    requiresHero: 'lil',
+    description: 'Lil’s high-speed hits slash TWICE (+40%/stack second-claw damage) and gain +18% Crit chance!',
+    flavor: 'Too cute to block, too fast to dodge.',
+  },
+  {
+    id: 'feral_pack_howl',
+    name: 'Feral Pack Howl',
+    rarity: 'rare',
+    tag: 'LIL',
+    icon: '🐾',
+    maxStacks: 3,
+    requiresHero: 'lil',
+    description: 'Lil’s Feral Bleed stacks deal +65% damage per stack and spread 2 Bleed stacks to nearby foes on kill!',
+    flavor: 'The whole forest echoes when a tiny foxlet roars.',
+  },
+  {
+    id: 'foxfire_tails',
+    name: 'Nine-Tail Foxfire',
+    rarity: 'legendary',
+    tag: 'LIL',
+    icon: '🔥',
+    maxStacks: 2,
+    requiresHero: 'lil',
+    description: 'Every 3rd bounce by Lil erupts in a blazing Foxfire Burst (50×stack DMG in 145px) and grants +1 Resonance Charge!',
+    flavor: 'Leaves shimmering emerald-gold sparks on every cobblestone.',
   },
 ];
 
@@ -700,6 +756,26 @@ export function getSkillUpgradePreview(
       return nl
         ? `Extra Goud: +${35 + (curLvl - 1) * 25}% → +${35 + (next - 1) * 25}%`
         : `Bonus Gold: +${35 + (curLvl - 1) * 25}% → +${35 + (next - 1) * 25}%`;
+    case 'relic_peanut_pod':
+      return nl
+        ? `Pea’s op het bord: ${1 + curLvl} → ${1 + next} • Boost-schade: +${curLvl * 20}% → +${next * 20}%`
+        : `Peas on arena: ${1 + curLvl} → ${1 + next} • Boost Dmg: +${curLvl * 20}% → +${next * 20}%`;
+    case 'roasted_peanuts':
+      return nl
+        ? `Noot-scherven: ${2 + curLvl} → ${2 + next} • Genezing: +${4 + (curLvl - 1) * 2} → +${4 + (next - 1) * 2} HP`
+        : `Nut Shards: ${2 + curLvl} → ${2 + next} • Heal: +${4 + (curLvl - 1) * 2} → +${4 + (next - 1) * 2} HP`;
+    case 'wild_pounce_claws':
+      return nl
+        ? `2e Klauw-schade: ${curLvl * 40}% → ${next * 40}% • Krit: +${curLvl * 18}% → +${next * 18}%`
+        : `2nd Claw Dmg: ${curLvl * 40}% → ${next * 40}% • Crit: +${curLvl * 18}% → +${next * 18}%`;
+    case 'feral_pack_howl':
+      return nl
+        ? `Bloedingsschade: +${curLvl * 65}% → +${next * 65}%`
+        : `Bleed Damage: +${curLvl * 65}% → +${next * 65}%`;
+    case 'foxfire_tails':
+      return nl
+        ? `Vossenvuur-explosie: ${curLvl * 50} → ${next * 50} DMG`
+        : `Foxfire Burst: ${curLvl * 50} → ${next * 50} DMG`;
     default:
       return nl ? `Niveau ${curLvl} → ${next}` : `Rank ${curLvl} → ${next}`;
   }
@@ -712,12 +788,26 @@ export function getSkillById(id: string): SkillDef | undefined {
 export function rollDraftChoices(
   currentSkills: Record<string, number>,
   meta: MetaProgress,
-  isBossReward: boolean
+  isBossReward: boolean,
+  activeHeroes: HeroId[] = meta.selectedDuo,
+  peaActive: boolean = meta.peaUnlocked && meta.peaEquipped
 ): SkillDef[] {
   const eligible = SKILL_POOL.filter((skill) => {
     const owned = currentSkills[skill.id] ?? 0;
     if (owned >= skill.maxStacks) return false;
     if (skill.unlockCost && !meta.unlockedRelics.includes(skill.id)) return false;
+    if (skill.requiresHero) {
+      if (skill.requiresHero === 'pea') {
+        if (!peaActive) return false;
+      } else if (!activeHeroes.includes(skill.requiresHero)) {
+        return false;
+      }
+    }
+    // Also filter out Harv-only or Ais-only tags if that hero isn't in your active duo!
+    if (skill.tag === 'HARV' && !activeHeroes.includes('harv')) return false;
+    if (skill.tag === 'AIS' && !activeHeroes.includes('ais')) return false;
+    if (skill.tag === 'LIL' && !activeHeroes.includes('lil')) return false;
+    if (skill.tag === 'PEA' && !peaActive) return false;
     return true;
   });
 

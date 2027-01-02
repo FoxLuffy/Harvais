@@ -11,10 +11,12 @@ import type {
   FloatingText,
   FloorDecal,
   HeroEntity,
+  HeroId,
   Language,
   LightningArc,
   PaintedWallSegment,
   Particle,
+  PeaEntity,
   ShockwaveRing,
   TrajectoryResult,
   TurnPhase,
@@ -25,8 +27,9 @@ export interface RenderContextData {
   time: number;
   biome: BiomeId;
   heroes: HeroEntity[];
-  selectedHeroId: 'harv' | 'ais';
-  lockedHeroId: 'harv' | 'ais' | null;
+  peas: PeaEntity[];
+  selectedHeroId: HeroId;
+  lockedHeroId: HeroId | null;
   tagTeamReady: boolean;
   resonanceCharge: number;
   resonanceMaxCharge: number;
@@ -215,7 +218,18 @@ export class ArenaRenderer {
       }
     }
 
-    // 11. Heroes (Harv & Ais)
+    // 10b. Special Companion: Pea the Peanut (and any Twin-Shell Pod clones!)
+    for (const pea of data.peas) {
+      if (pea.active) {
+        const isPeaTargeted =
+          data.aiming.active &&
+          data.aiming.trajectory?.firstHitKind === 'pea' &&
+          data.aiming.trajectory.firstHitBodyId === pea.id;
+        this.drawPeaCompanion(ctx, pea, data.time, isPeaTargeted);
+      }
+    }
+
+    // 11. Heroes (Active Duo: Harv / Ais / Lil)
     for (const hero of data.heroes) {
       if (hero.active) {
         const isSelected = hero.heroId === data.selectedHeroId;
@@ -1383,7 +1397,12 @@ export class ArenaRenderer {
     if (!hero || !trajectory) return;
 
     const isHarv = hero.heroId === 'harv';
-    const baseColor = isHarv ? '#fbbf24' : PIGMENT_CATALOG[hero.activePigment].color;
+    const isLil = hero.heroId === 'lil';
+    const baseColor = isHarv
+      ? '#fbbf24'
+      : isLil
+      ? '#fb923c'
+      : PIGMENT_CATALOG[hero.activePigment].color;
 
     ctx.save();
 
@@ -1416,6 +1435,8 @@ export class ArenaRenderer {
       ctx.strokeStyle =
         trajectory.firstHitKind === 'ally'
           ? '#fde047'
+          : trajectory.firstHitKind === 'pea'
+          ? '#86efac'
           : trajectory.firstHitKind === 'enemy'
           ? '#ff5a79'
           : baseColor;
@@ -1502,7 +1523,13 @@ export class ArenaRenderer {
       ctx.save();
       ctx.translate(hero.x, hero.y);
       ctx.rotate(time * 1.4);
-      ctx.strokeStyle = tagTeamGlow ? '#fde047' : hero.heroId === 'harv' ? '#f59e0b' : PIGMENT_CATALOG[hero.activePigment].color;
+      ctx.strokeStyle = tagTeamGlow
+        ? '#fde047'
+        : hero.heroId === 'harv'
+        ? '#f59e0b'
+        : hero.heroId === 'lil'
+        ? '#fb923c'
+        : PIGMENT_CATALOG[hero.activePigment].color;
       ctx.lineWidth = tagTeamGlow ? 3 : 2;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
@@ -1531,6 +1558,8 @@ export class ArenaRenderer {
 
     if (hero.heroId === 'harv') {
       this.drawHarvToken(ctx, hero, time);
+    } else if (hero.heroId === 'lil') {
+      this.drawLilToken(ctx, hero, time);
     } else {
       this.drawAisToken(ctx, hero, time);
     }
@@ -1719,6 +1748,233 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
+  private drawLilToken(ctx: CanvasRenderingContext2D, hero: HeroEntity, time: number): void {
+    const r = hero.radius;
+    const stanceColor =
+      hero.lilStance === 'foxfire'
+        ? '#fb923c'
+        : hero.lilStance === 'howl'
+        ? '#f472b6'
+        : '#f59e0b';
+
+    ctx.save();
+    ctx.translate(hero.x, hero.y);
+    ctx.rotate(hero.angle + Math.PI / 2);
+
+    // Subtle feral aura
+    const aura = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.6);
+    aura.addColorStop(0, `${stanceColor}55`);
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sweeping fluffy Foxtail trailing behind (+Y in local space)
+    const wag = Math.sin(time * 10) * 5;
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath();
+    ctx.moveTo(-4, r * 0.55);
+    ctx.quadraticCurveTo(wag - 10, r * 1.35, wag, r * 1.85);
+    ctx.quadraticCurveTo(wag + 11, r * 1.35, 4, r * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    // Fluffy white-cream tail tip
+    ctx.fillStyle = '#fff7ed';
+    ctx.beginPath();
+    ctx.arc(wag, r * 1.65, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Token Base
+    ctx.fillStyle = '#29150c';
+    ctx.strokeStyle = stanceColor;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pointy Feral Fox Ears
+    ctx.fillStyle = '#ea580c';
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 1.4;
+    // Left ear
+    ctx.beginPath();
+    ctx.moveTo(-11, -3);
+    ctx.lineTo(-15, -r - 4);
+    ctx.lineTo(-3, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Right ear
+    ctx.beginPath();
+    ctx.moveTo(11, -3);
+    ctx.lineTo(15, -r - 4);
+    ctx.lineTo(3, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cream inner ear tufts
+    ctx.fillStyle = '#ffedd5';
+    ctx.beginPath();
+    ctx.moveTo(-10, -5);
+    ctx.lineTo(-12.5, -r);
+    ctx.lineTo(-5.5, -9);
+    ctx.closePath();
+    ctx.moveTo(10, -5);
+    ctx.lineTo(12.5, -r);
+    ctx.lineTo(5.5, -9);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foxlet Face & Cheek Fur
+    ctx.fillStyle = hero.hitFlash > 0.1 ? '#ffffff' : '#f97316';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cream muzzle
+    ctx.fillStyle = '#fff7ed';
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 6.5, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Cute dark fox nose
+    ctx.fillStyle = '#1c1917';
+    ctx.beginPath();
+    ctx.arc(0, -9.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fierce Glowing Emerald-Gold Eyes!
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.arc(-5, -2.5, 2.6, 0, Math.PI * 2);
+    ctx.arc(5, -2.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef9c3';
+    ctx.beginPath();
+    ctx.arc(-5.6, -3.2, 1, 0, Math.PI * 2);
+    ctx.arc(4.4, -3.2, 1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  private drawPeaCompanion(
+    ctx: CanvasRenderingContext2D,
+    pea: PeaEntity,
+    time: number,
+    isTargeted: boolean
+  ): void {
+    const r = pea.radius;
+    const bob = Math.sin(time * 5 + pea.cloneIndex * 2) * 2.5;
+    const py = pea.y + bob;
+
+    ctx.save();
+    ctx.translate(pea.x, py);
+
+    // Teleport arrival ring
+    if (pea.teleportAnim > 0.05) {
+      ctx.strokeStyle = `rgba(134, 239, 172, ${pea.teleportAnim})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + (1 - pea.teleportAnim) * 28, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Target reticle when aiming directly at Pea!
+    if (isTargeted) {
+      const pulse = 1 + Math.sin(time * 12) * 0.1;
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, (r + 11) * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(14, 28, 18, 0.94)';
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-64, -r - 36, 128, 22, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#bbf7d0';
+      ctx.font = '900 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🥜 PEANUT BOOST!', 0, -r - 25);
+    }
+
+    // Warm golden-green companion aura
+    const glow = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.65);
+    glow.addColorStop(0, pea.hitFlash > 0.1 ? 'rgba(255,255,255,0.85)' : 'rgba(250, 204, 21, 0.42)');
+    glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(1, r * 0.85, r * 0.78, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Adorable Peanut Double-Lobe Shell Body!
+    const shellGrad = ctx.createLinearGradient(-12, -16, 12, 16);
+    shellGrad.addColorStop(0, pea.hitFlash > 0.1 ? '#ffffff' : '#fde68a');
+    shellGrad.addColorStop(0.55, '#d9a441');
+    shellGrad.addColorStop(1, '#a16207');
+    ctx.fillStyle = shellGrad;
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 2.2;
+
+    ctx.beginPath();
+    ctx.arc(0, -7, 11.5, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.quadraticCurveTo(9, 0, 12.5, 6);
+    ctx.arc(0, 8, 12.5, -0.15, Math.PI + 0.15);
+    ctx.quadraticCurveTo(-9, 0, -11.5, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cute Peanut Face & Rosy Cheeks
+    ctx.fillStyle = '#291708';
+    ctx.beginPath();
+    ctx.arc(-4.2, -5.5, 2, 0, Math.PI * 2);
+    ctx.arc(4.2, -5.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(251, 113, 133, 0.7)';
+    ctx.beginPath();
+    ctx.arc(-7.5, -3, 2.2, 0, Math.PI * 2);
+    ctx.arc(7.5, -3, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#291708';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, -3.5, 3, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+
+    // Tiny green sprout leaf on top of Pea's head!
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.ellipse(3, -r + 1, 5.5, 2.8, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp "PEA" label pill
+    ctx.fillStyle = 'rgba(15, 23, 16, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(-18, r + 3, 36, 13, 5);
+    ctx.fill();
+    ctx.fillStyle = '#bbf7d0';
+    ctx.font = '900 9px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PEA', 0, r + 9.5);
+
+    ctx.restore();
+  }
+
   private drawEnemy(
     ctx: CanvasRenderingContext2D,
     enemy: EnemyEntity,
@@ -1872,7 +2128,7 @@ export class ArenaRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(intentDmg > 0 ? `⚔${intentDmg}` : enemy.intent.type === 'summon' ? '✦+' : '🛡+', badgeX, badgeY);
 
-    // Pigment stack badge (top-left of token)
+    // Pigment / Bleed status badge (top-left of enemy token)
     if (enemy.pigment) {
       const pig = PIGMENT_CATALOG[enemy.pigment];
       ctx.fillStyle = pig.color;
@@ -1885,6 +2141,17 @@ export class ArenaRenderer {
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 9px system-ui, sans-serif';
       ctx.fillText(enemy.pigmentStacks > 1 ? `${enemy.pigmentStacks}` : '●', -r * 0.72, -r * 0.72 + 0.5);
+    } else if (enemy.bleedStacks > 0) {
+      ctx.fillStyle = '#e11d48';
+      ctx.strokeStyle = '#fecdd3';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(-r * 0.72, -r * 0.72, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.fillText(`${enemy.bleedStacks}`, -r * 0.72, -r * 0.72 + 0.5);
     }
 
     // Crisp HP & Armor Bar under enemy

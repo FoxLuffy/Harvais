@@ -44,7 +44,7 @@ export const PIGMENT_CATALOG: Record<
     glow: '#86efac',
     short: 'Alchemical Shred',
     description: 'Strips enemy Armor, inflicts Corrosive Burn, and amplifies damage taken by +30%.',
-    unlockCost: 90,
+    unlockCost: 140,
   },
   violet: {
     name: 'Violet',
@@ -52,7 +52,7 @@ export const PIGMENT_CATALOG: Record<
     glow: '#e9d5ff',
     short: 'Gravity Vortex',
     description: 'Triggering pulls nearby enemies violently inward for huge multi-hit chain slams.',
-    unlockCost: 120,
+    unlockCost: 185,
   },
   obsidian: {
     name: 'Obsidian',
@@ -60,9 +60,14 @@ export const PIGMENT_CATALOG: Record<
     glow: '#e2e8f0',
     short: 'Armor Shatter',
     description: 'Shatters 100% of enemy Armor and deals heavy crushing shock damage (+35% vs Bosses).',
-    unlockCost: 145,
+    unlockCost: 230,
   },
 };
+
+export const CHARACTER_UNLOCK_COSTS = {
+  lil: 420,
+  pea: 550,
+} as const;
 
 export const ENGINE_MOD_CATALOG: Record<
   EngineModId,
@@ -94,7 +99,7 @@ export const ENGINE_MOD_CATALOG: Record<
     name: 'Aether Turbocharger',
     tagline: 'High-RPM Ricochet',
     description: '+18% launch speed & +2 max bounces for Harv, slightly lighter chassis.',
-    unlockCost: 75,
+    unlockCost: 120,
     speedMult: 1.18,
     massMult: 0.9,
     bounceBonus: 2,
@@ -105,7 +110,7 @@ export const ENGINE_MOD_CATALOG: Record<
     name: 'Battering Ram Plow',
     tagline: 'Colossus Knockback',
     description: '+35% mass & +45% knockback. Smashes enemies straight into walls.',
-    unlockCost: 95,
+    unlockCost: 155,
     speedMult: 0.96,
     massMult: 1.35,
     bounceBonus: 0,
@@ -116,7 +121,7 @@ export const ENGINE_MOD_CATALOG: Record<
     name: 'Dragon-Nostril Jet',
     tagline: 'Blazing Exhaust Wake',
     description: 'Exhaust trail is 40% wider, lasts longer, and deals +65% burn damage.',
-    unlockCost: 115,
+    unlockCost: 190,
     speedMult: 1.06,
     massMult: 1.0,
     bounceBonus: 1,
@@ -127,7 +132,7 @@ export const ENGINE_MOD_CATALOG: Record<
     name: 'Resonance Dynamo',
     tagline: 'Pre-Charged Alternator',
     description: 'Start every battle with 2/3 Resonance Charge already loaded!',
-    unlockCost: 135,
+    unlockCost: 235,
     speedMult: 1.04,
     massMult: 1.0,
     bounceBonus: 1,
@@ -168,6 +173,12 @@ export function createDefaultMeta(): MetaProgress {
     language: 'en',
     showStory: true,
     tutorialCompleted: false,
+    tutorialSkipped: false,
+    seenCharTutorials: [],
+    unlockedHeroes: ['harv', 'ais'],
+    selectedDuo: ['harv', 'ais'],
+    peaUnlocked: false,
+    peaEquipped: false,
     trueVictories: 0,
     secretBossesDefeated: [],
     discoveredBiomes: ['turnpike'],
@@ -204,6 +215,18 @@ export function loadMetaProgress(): MetaProgress {
           ? parsed.discoveredBiomes
           : ['turnpike'],
       achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+      seenCharTutorials: Array.isArray(parsed.seenCharTutorials) ? parsed.seenCharTutorials : [],
+      unlockedHeroes:
+        Array.isArray(parsed.unlockedHeroes) && parsed.unlockedHeroes.length >= 2
+          ? parsed.unlockedHeroes
+          : ['harv', 'ais'],
+      selectedDuo:
+        Array.isArray(parsed.selectedDuo) && parsed.selectedDuo.length === 2
+          ? (parsed.selectedDuo as ['harv' | 'ais' | 'lil', 'harv' | 'ais' | 'lil'])
+          : ['harv', 'ais'],
+      peaUnlocked: Boolean(parsed.peaUnlocked),
+      peaEquipped: Boolean(parsed.peaUnlocked && parsed.peaEquipped),
+      tutorialSkipped: Boolean(parsed.tutorialSkipped),
       selectedWorldMode: parsed.selectedWorldMode === 'hell' && parsed.hellUnlocked ? 'hell' : 'realm',
     };
   } catch {

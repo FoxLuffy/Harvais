@@ -449,10 +449,17 @@ export function stepPhysics(
         const b = activeBodies[j];
         if (!b.active) continue;
 
-        // Afterimages pass through heroes & other afterimages; only hit enemies
+        // Afterimages pass through heroes, peas & other afterimages; only hit enemies
         if (
           (a.kind === 'afterimage' && b.kind !== 'enemy') ||
           (b.kind === 'afterimage' && a.kind !== 'enemy')
+        ) {
+          continue;
+        }
+        // Pea only bounces heroes (enemies pass through Pea so Pea never traps enemies!)
+        if (
+          (a.kind === 'pea' && b.kind !== 'hero') ||
+          (b.kind === 'pea' && a.kind !== 'hero')
         ) {
           continue;
         }
@@ -562,7 +569,7 @@ export function predictTrajectory(
   const points: Vec2[] = [{ x: startX, y: startY }];
   let bouncePoint: Vec2 | null = null;
   let firstHitBodyId: string | null = null;
-  let firstHitKind: 'enemy' | 'ally' | null = null;
+  let firstHitKind: 'enemy' | 'ally' | 'pea' | null = null;
   let firstHitPoint: Vec2 | null = null;
   let hitGateId: string | null = null;
 
@@ -594,7 +601,7 @@ export function predictTrajectory(
         const ddy = b.y - cy;
         if (ddx * ddx + ddy * ddy <= hitDist * hitDist) {
           firstHitBodyId = b.id;
-          firstHitKind = b.kind === 'hero' ? 'ally' : 'enemy';
+          firstHitKind = b.kind === 'hero' ? 'ally' : b.kind === 'pea' ? 'pea' : 'enemy';
           firstHitPoint = { x: cx, y: cy };
           points.push({ x: cx, y: cy });
           return { points, bouncePoint, firstHitBodyId, firstHitKind, firstHitPoint };

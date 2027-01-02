@@ -708,6 +708,125 @@ export const CYCLE_PROLOGUES: Record<number, StorySequence> = {
   },
 };
 
+export const CHARACTER_TUTORIALS: Record<'harv' | 'ais' | 'lil' | 'pea', StorySequence> = {
+  harv: {
+    id: 'char_tut_harv',
+    title: {
+      en: 'HERO GUIDE: HARV — THE PISTON PALADIN',
+      nl: 'HELDENGIDS: HARV — DE ZUIGER-PALADIJN',
+    },
+    lines: [
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv — Heavy Bruiser', nl: 'Harv — Zware Rammer' },
+        portraitIcon: '🏍️',
+        accentColor: '#f59e0b',
+        text: {
+          en: 'PLAYSTYLE: Heavy mass & huge knockback! Harv deals damage scaling with his speed and leaves a blazing SCORCHED EXHAUST TRAIL that burns crossing enemies.',
+          nl: 'SPEELSTIJL: Zware massa & enorme terugslag! Harvs schade schaalt met zijn snelheid en hij laat een brandend UITLAATSPOOR achter dat vijanden verschroeit.',
+        },
+      },
+      {
+        speaker: 'harv',
+        speakerName: { en: 'Harv — Resonance Tip', nl: 'Harv — Resonantie-Tip' },
+        portraitIcon: '⚡',
+        accentColor: '#fde047',
+        text: {
+          en: 'RESONANCE COMBO: Charge the ⚡ meter by hitting enemies! Once full, slam Harv into your partner to billiard-launch them at 1.4×–1.55× speed with a massive shockwave!',
+          nl: 'RESONANTIE-COMBO: Laad de ⚡ meter door vijanden te raken! Vol? Ram Harv tegen je partner om die met 1,4×–1,55× snelheid en een enorme schokgolf af te schieten!',
+        },
+      },
+    ],
+  },
+  ais: {
+    id: 'char_tut_ais',
+    title: {
+      en: 'HERO GUIDE: AIS — THE CHROMAMANCER',
+      nl: 'HELDENGIDS: AIS — DE CHROMAMANT',
+    },
+    lines: [
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais — Pigment Tactician', nl: 'Ais — Pigment-Tacticus' },
+        portraitIcon: '🎨',
+        accentColor: '#38bdf8',
+        text: {
+          en: 'PLAYSTYLE: Fast ricochets & VOLATILE PIGMENTS! Choose your active Pigment on the bottom bar (Crimson explodes, Cobalt chains lightning, Amber boosts speed & shield). Hitting an already painted foe detonates it!',
+          nl: 'SPEELSTIJL: Snelle stuiters & VLUCHTIGE PIGMENTEN! Kies onderaan je Pigment (Karmozijn explodeert, Kobalt schiet bliksem, Barnsteen geeft snelheid & schild). Een geverfde vijand opnieuw raken laat het afgaan!',
+        },
+      },
+      {
+        speaker: 'ais',
+        speakerName: { en: 'Ais — Resonance Tip', nl: 'Ais — Resonantie-Tip' },
+        portraitIcon: '⚡',
+        accentColor: '#fde047',
+        text: {
+          en: 'RESONANCE COMBO: When ⚡ Resonance is READY, bounce Ais into your partner to coat them in her active Pigment + give them a momentum surge!',
+          nl: 'RESONANTIE-COMBO: Als ⚡ Resonantie KLAAR is, stuiter Ais tegen je partner om ze onder te smeren met haar actieve Pigment + extra vaart te geven!',
+        },
+      },
+    ],
+  },
+  lil: {
+    id: 'char_tut_lil',
+    title: {
+      en: 'NEW HERO TUTORIAL: LIL — THE FERAL FOXLET!',
+      nl: 'NIEUWE HELD TUTORIAL: LIL — HET WILDE VOSJE!',
+    },
+    lines: [
+      {
+        speaker: 'lil',
+        speakerName: { en: 'Lil — The Feral Foxlet', nl: 'Lil — Het Wilde Vosje' },
+        portraitIcon: '🦊',
+        accentColor: '#fb923c',
+        text: {
+          en: '“Yip!! Watch out—I’m Lil!” Lil is the fastest, nimblest hero on the board (13 max bounces!). Every impact slices enemies with FERAL BLEED stacks that deal damage every turn!',
+          nl: '“Jip!! Pas op—ik ben Lil!” Lil is de snelste en wendbaarste held op het bord (13 max stuiters!). Elke treffer deelt WILDE BLOEDING uit die elke beurt schade doet!',
+        },
+      },
+      {
+        speaker: 'lil',
+        speakerName: { en: 'Lil — Feral Stances & Resonance', nl: 'Lil — Houdingen & Resonantie' },
+        portraitIcon: '🔥',
+        accentColor: '#fde047',
+        text: {
+          en: 'SWITCH STANCES on the bottom bar: 🐾 Pounce (+Crit & Double-Claw), 🔥 Foxfire (Ember Burst on bounces), or 🌙 Howl (Applies Bleed AoE). When ⚡ Resonance is READY: Partner hitting Lil fires a 1.55× FOXFIRE RICOCHET; Lil hitting Partner triggers FERAL FRENZY!',
+          nl: 'WISSEL HOUDING onderaan: 🐾 Bespring (+Krit & Dubbele Klauw), 🔥 Vossenvuur (Vonken bij stuiters), of 🌙 Gehuil (Bloeding in gebied). Bij ⚡ Resonantie: Partner → Lil vuurt een 1,55× VOSSENVUUR-STUITER; Lil → Partner geeft WILDE RAZERNIJ!',
+        },
+      },
+    ],
+  },
+  pea: {
+    id: 'char_tut_pea',
+    title: {
+      en: 'SPECIAL COMPANION TUTORIAL: PEA THE PEANUT!',
+      nl: 'SPECIALE METGEZEL TUTORIAL: PEA DE PINDA!',
+    },
+    lines: [
+      {
+        speaker: 'pea',
+        speakerName: { en: 'Pea — Peanut Sidekick', nl: 'Pea — Pinda-Metgezel' },
+        portraitIcon: '🥜',
+        accentColor: '#facc15',
+        text: {
+          en: 'HOW PEA WORKS: Pea joins your duo as a 3rd friendly token! Pea NEVER launches itself and never steals your turn—instead, Pea TELEPORTS to a new tactical spot every turn!',
+          nl: 'ZO WERKT PEA: Pea komt als 3e vriendelijke pion op het bord! Pea lanceert zichzelf NOOIT en pakt je beurt niet af—in plaats daarvan TELEPORTEERT Pea elke beurt naar een nieuwe plek!',
+        },
+      },
+      {
+        speaker: 'pea',
+        speakerName: { en: 'Pea — Peanut Super-Bounce & Twin-Shell Pod!', nl: 'Pea — Pinda Super-Stuiter & Dubbele Dop!' },
+        portraitIcon: '⚡',
+        accentColor: '#86efac',
+        text: {
+          en: 'BOUNCE OFF PEA for a HUGE BOOST: +45% Speed, +2 Free Bounces, +1 ⚡ Resonance Charge, +40% Next-Hit Damage, +6 Shield, and flying Nut-Shell Shards! Look for the special TWIN-SHELL PEANUT POD relic in drafts to MULTIPLY Pea up to 4 Peas on the board at once!',
+          nl: 'STUITER TEGEN PEA voor een ENORME BOOST: +45% Snelheid, +2 Gratis Stuiters, +1 ⚡ Resonantie-lading, +40% Schade, +6 Schild en vliegende Nootscherven! Zoek het speciale DUBBELE PINDADOP-reliek om Pea te VERMENIGVULDIGEN tot 4 Pea’s tegelijk!',
+        },
+      },
+    ],
+  },
+};
+
 export function getPrologueForVictories(victories: number): StorySequence {
   if (victories >= 2) return CYCLE_PROLOGUES[2];
   if (victories === 1) return CYCLE_PROLOGUES[1];

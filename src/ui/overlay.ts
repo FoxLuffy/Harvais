@@ -14,13 +14,14 @@ import {
 } from '../game/i18n';
 import {
   ASCENSION_MODIFIERS,
+  CHARACTER_UNLOCK_COSTS,
   ENGINE_MOD_CATALOG,
   PIGMENT_CATALOG,
   saveMetaProgress,
 } from '../game/meta';
 import { getSkillById, getSkillUpgradePreview, SKILL_POOL } from '../game/skills';
 import { getPrologueForVictories, getVictoryEpilogue } from '../game/story';
-import type { EngineModId, Language, PigmentType, SkillDef } from '../game/types';
+import type { EngineModId, HeroId, Language, LilStance, PigmentType, SkillDef } from '../game/types';
 import { getMapNode, NODE_META } from '../game/worldMap';
 import { monetization, type SimulatedAdPrompt } from '../services/monetization';
 
@@ -310,6 +311,78 @@ export class UIOverlay {
       `;
     }
 
+    const allHeroIds: HeroId[] = ['harv', 'ais', 'lil'];
+    const heroCardsHtml = allHeroIds
+      .map((hid) => {
+        const unlocked = meta.unlockedHeroes.includes(hid);
+        const inDuo = meta.selectedDuo.includes(hid);
+        const icon = hid === 'harv' ? '🏍️' : hid === 'ais' ? '🎨' : '🦊';
+        const name =
+          hid === 'harv'
+            ? t(lang, 'harvTitle')
+            : hid === 'ais'
+            ? t(lang, 'aisTitle')
+            : t(lang, 'lilTitle');
+        const sub =
+          hid === 'harv'
+            ? `${t(lang, 'engineLabel')}: ${mod.name}`
+            : hid === 'ais'
+            ? `${t(lang, 'startPigmentLabel')}: ${pig.name}`
+            : t(lang, 'lilShort');
+        const accent = hid === 'harv' ? '#f59e0b' : hid === 'ais' ? '#38bdf8' : '#fb923c';
+        if (!unlocked) {
+          return `
+            <div class="slate-box" style="opacity:0.65;border-style:dashed;padding:8px;">
+              <div class="hud-row">
+                <span style="font-size:12px;font-weight:900;color:#94a3b8;">🔒 ${icon} ${name}</span>
+                <span class="badge common">⚙ ${CHARACTER_UNLOCK_COSTS.lil}</span>
+              </div>
+              <p style="margin-top:3px;font-size:10px;">${
+                meta.victories >= 1 ? t(lang, 'forgePaletteBtn') : t(lang, 'lockedBeatAct3')
+              }</p>
+            </div>
+          `;
+        }
+        return `
+          <div class="slate-box" style="padding:8px;border-color:${inDuo ? accent : 'rgba(148,163,184,0.3)'};background:${
+          inDuo ? 'rgba(42,32,62,0.96)' : 'rgba(24,18,34,0.85)'
+        };">
+            <div class="hud-row">
+              <button class="mini-btn" data-pick-hero="${hid}" style="border-color:${inDuo ? accent : 'rgba(148,163,184,0.3)'};color:${inDuo ? '#fde08d' : '#cbd5e1'};flex:1;justify-content:flex-start;">
+                <span>${inDuo ? '✓' : '+'} ${icon} ${name.split('—')[0].trim()}</span>
+              </button>
+              <button class="mini-btn" data-guide="${hid}" style="padding:3px 6px;">?</button>
+            </div>
+            <div style="font-size:10px;color:${accent};font-weight:700;margin-top:4px;">${sub}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const peaCardHtml = meta.peaUnlocked
+      ? `
+        <div class="slate-box" style="padding:8px;border-color:${meta.peaEquipped ? '#4ade80' : 'rgba(148,163,184,0.3)'};">
+          <div class="hud-row">
+            <button class="mini-btn" id="btn-toggle-pea" style="border-color:${meta.peaEquipped ? '#4ade80' : 'rgba(148,163,184,0.3)'};color:${meta.peaEquipped ? '#bbf7d0' : '#cbd5e1'};flex:1;justify-content:flex-start;">
+              ${meta.peaEquipped ? t(lang, 'peaEquipOn') : t(lang, 'peaEquipOff')}
+            </button>
+            <button class="mini-btn" data-guide="pea" style="padding:3px 6px;">?</button>
+          </div>
+          <div style="font-size:10px;color:#86efac;margin-top:3px;">${t(lang, 'peaCardDesc')}</div>
+        </div>
+      `
+      : `
+        <div class="slate-box" style="opacity:0.65;border-style:dashed;padding:8px;">
+          <div class="hud-row">
+            <span style="font-size:12px;font-weight:900;color:#94a3b8;">🔒 🥜 ${t(lang, 'peaTitle')}</span>
+            <span class="badge common">⚙ ${CHARACTER_UNLOCK_COSTS.pea}</span>
+          </div>
+          <p style="margin-top:3px;font-size:10px;">${
+            meta.victories >= 1 ? t(lang, 'forgePaletteBtn') : t(lang, 'lockedBeatAct3')
+          }</p>
+        </div>
+      `;
+
     this.root.innerHTML = `
       <div class="modal-screen">
         <div class="hud-row">
@@ -361,17 +434,10 @@ export class UIOverlay {
             : ''
         }
 
+        <div class="shop-section-title" style="margin-top:0;">${t(lang, 'squadHeading')}</div>
         <div class="duo-grid">
-          <div class="slate-box">
-            <h3>🏍️ ${t(lang, 'harvTitle')}</h3>
-            <p>${t(lang, 'harvCardDesc')}</p>
-            <p style="margin-top:5px;color:#fcd34d;font-weight:700;">${t(lang, 'engineLabel')}: ${mod.name}</p>
-          </div>
-          <div class="slate-box">
-            <h3>🎨 ${t(lang, 'aisTitle')}</h3>
-            <p>${t(lang, 'aisCardDesc')}</p>
-            <p style="margin-top:5px;color:${pig.glow};font-weight:700;">${t(lang, 'startPigmentLabel')}: ${pig.name}</p>
-          </div>
+          ${heroCardsHtml}
+          ${peaCardHtml}
         </div>
 
         <div class="slate-box asc-box">
@@ -414,6 +480,19 @@ export class UIOverlay {
         this.confirmAbandon = false;
         this.game.abandonSavedRun();
       }
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-pick-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.toggleSquadHero(btn.dataset.pickHero as HeroId);
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-guide]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.openCharacterGuide(btn.dataset.guide as 'harv' | 'ais' | 'lil' | 'pea');
+      });
+    });
+    this.root.querySelector('#btn-toggle-pea')?.addEventListener('click', () => {
+      this.game.togglePeaEquipped();
     });
     this.root.querySelector('#btn-remove-ads')?.addEventListener('click', () => {
       sfx.unlock();
@@ -504,6 +583,16 @@ export class UIOverlay {
 
       <div class="shop-item">
         <div class="shop-info">
+          <div class="s-name">🎯 ${t(lang, 'tutReenableLabel')}</div>
+          <div class="s-desc">${t(lang, 'tutReenableDesc')}</div>
+        </div>
+        <button class="buy-btn select-btn" id="btn-reenable-tuts">
+          ${t(lang, 'tutReenableBtn')}
+        </button>
+      </div>
+
+      <div class="shop-item">
+        <div class="shop-info">
           <div class="s-name">👑 ${t(lang, 'removeAdsTitle')}</div>
           <div class="s-desc">${monetization.isAdFree() ? t(lang, 'adFreeOwnedBadge') : t(lang, 'removeAdsPerk1')}</div>
         </div>
@@ -545,6 +634,9 @@ export class UIOverlay {
     });
     wrapper.querySelector('#toggle-story')?.addEventListener('click', () => {
       this.game.toggleShowStory();
+    });
+    wrapper.querySelector('#btn-reenable-tuts')?.addEventListener('click', () => {
+      this.game.resetTutorials();
     });
     wrapper.querySelector('#btn-settings-adfree')?.addEventListener('click', () => {
       sfx.playUiClick();
@@ -666,6 +758,40 @@ export class UIOverlay {
       `;
     };
 
+    const act3Beaten = meta.victories >= 1;
+    const lilUnlocked = meta.unlockedHeroes.includes('lil');
+    const peaUnlocked = meta.peaUnlocked;
+
+    const charUnlocksHtml = `
+      <div class="shop-section-title">🦊 ${t(lang, 'unlockHeroesSection')}</div>
+      <div class="shop-item" style="${!act3Beaten ? 'opacity:0.7;border-style:dashed;' : 'border-color:#fb923c;'}">
+        <div class="shop-info">
+          <div class="s-name" style="color:#fdba74;">🦊 ${t(lang, 'lilTitle')}</div>
+          <div class="s-desc">${!act3Beaten ? `🔒 ${t(lang, 'lockedBeatAct3')}` : t(lang, 'lilCardDesc')}</div>
+        </div>
+        ${
+          lilUnlocked
+            ? `<button class="buy-btn equipped" disabled>${t(lang, 'inPool')}</button>`
+            : !act3Beaten
+            ? `<button class="buy-btn" disabled>🔒</button>`
+            : `<button class="buy-btn" id="btn-buy-lil" ${meta.cogs < CHARACTER_UNLOCK_COSTS.lil ? 'disabled' : ''}>⚙ ${CHARACTER_UNLOCK_COSTS.lil}</button>`
+        }
+      </div>
+      <div class="shop-item" style="${!act3Beaten ? 'opacity:0.7;border-style:dashed;' : 'border-color:#4ade80;'}">
+        <div class="shop-info">
+          <div class="s-name" style="color:#86efac;">🥜 ${t(lang, 'peaTitle')}</div>
+          <div class="s-desc">${!act3Beaten ? `🔒 ${t(lang, 'lockedBeatAct3')}` : t(lang, 'peaCardDesc')}</div>
+        </div>
+        ${
+          peaUnlocked
+            ? `<button class="buy-btn equipped" disabled>${t(lang, 'inPool')}</button>`
+            : !act3Beaten
+            ? `<button class="buy-btn" disabled>🔒</button>`
+            : `<button class="buy-btn" id="btn-buy-pea" ${meta.cogs < CHARACTER_UNLOCK_COSTS.pea ? 'disabled' : ''}>⚙ ${CHARACTER_UNLOCK_COSTS.pea}</button>`
+        }
+      </div>
+    `;
+
     let bodyHtml = '';
     if (this.forgeTab === 'forge') {
       const modsHtml = (Object.keys(ENGINE_MOD_CATALOG) as EngineModId[])
@@ -698,6 +824,7 @@ export class UIOverlay {
         .join('');
 
       bodyHtml = `
+        ${charUnlocksHtml}
         <div class="shop-section-title">${t(lang, 'harvEngineMods')}</div>
         ${modsHtml}
         <div class="shop-section-title">${t(lang, 'forgeRelicsSection')}</div>
@@ -766,6 +893,12 @@ export class UIOverlay {
     this.root.querySelector('#btn-back')?.addEventListener('click', () =>
       this.game.openScreen('title')
     );
+    this.root.querySelector('#btn-buy-lil')?.addEventListener('click', () => {
+      this.game.unlockCharacter('lil');
+    });
+    this.root.querySelector('#btn-buy-pea')?.addEventListener('click', () => {
+      this.game.unlockCharacter('pea');
+    });
     this.root.querySelector('#btn-forge-ach')?.addEventListener('click', () =>
       this.game.openAchievements()
     );
@@ -931,15 +1064,10 @@ export class UIOverlay {
   private renderBattleHUD(): void {
     const lang = this.lang();
     const { run, meta, currentStage } = this.game;
-    const harv = this.game.getHero('harv');
     const ais = this.game.getHero('ais');
+    const lil = this.game.getHero('lil');
     const hpPct = Math.max(0, Math.min(100, (run.partyHp / run.partyMaxHp) * 100));
     const totalSkills = Object.values(run.skills).reduce((a, b) => a + b, 0);
-
-    const harvLocked = run.lockedHero === 'harv';
-    const aisLocked = run.lockedHero === 'ais';
-    const harvTagReady = !harvLocked && run.lastLaunchedHero === 'ais';
-    const aisTagReady = !aisLocked && run.lastLaunchedHero === 'harv';
 
     const nlStage = lang === 'nl' && !run.tutorial.active ? STAGE_NL[currentStage.stageIndex] : undefined;
     const stageLabel = run.tutorial.active
@@ -950,28 +1078,57 @@ export class UIOverlay {
       ? this.game.enemies.find((e) => e.id === run.inspectedEnemyId && e.active)
       : null;
 
-    const pigmentButtons = meta.unlockedPigments
-      .map((pid) => {
-        const info = this.locPigment(pid);
-        const isActive = ais?.activePigment === pid;
-        return `
-          <button class="pig-btn ${isActive ? 'active' : ''}" data-pig="${pid}"
-            style="${isActive ? `border-color:${info.color};box-shadow:0 0 10px ${info.color}55;` : ''}">
-            <span class="pig-dot" style="background:${info.color};"></span>
-            ${info.name}
-          </button>
-        `;
-      })
-      .join('');
+    // Context-aware bottom bar: Ais Pigments OR Lil Feral Stances!
+    const activeHero = this.game.getHero(run.selectedHero);
+    const showLilStances = activeHero?.heroId === 'lil' || (!ais && Boolean(lil));
+    let subBarPills = '';
+    if (showLilStances && lil) {
+      const stances: Array<{ id: LilStance; label: string; col: string }> = [
+        { id: 'pounce', label: t(lang, 'lilStancePounce'), col: '#f59e0b' },
+        { id: 'foxfire', label: t(lang, 'lilStanceFoxfire'), col: '#fb923c' },
+        { id: 'howl', label: t(lang, 'lilStanceHowl'), col: '#f472b6' },
+      ];
+      subBarPills = stances
+        .map((st) => {
+          const isAct = lil.lilStance === st.id;
+          return `
+            <button class="pig-btn ${isAct ? 'active' : ''}" data-lil-stance="${st.id}"
+              style="${isAct ? `border-color:${st.col};box-shadow:0 0 10px ${st.col}55;` : ''}">
+              ${st.label}
+            </button>
+          `;
+        })
+        .join('');
+    } else if (ais) {
+      subBarPills = meta.unlockedPigments
+        .map((pid) => {
+          const info = this.locPigment(pid);
+          const isActive = ais.activePigment === pid;
+          return `
+            <button class="pig-btn ${isActive ? 'active' : ''}" data-pig="${pid}"
+              style="${isActive ? `border-color:${info.color};box-shadow:0 0 10px ${info.color}55;` : ''}">
+              <span class="pig-dot" style="background:${info.color};"></span>
+              ${info.name}
+            </button>
+          `;
+        })
+        .join('');
+    } else {
+      subBarPills = this.game.isPeaActive()
+        ? `<span class="mini-btn" style="border-color:#4ade80;color:#bbf7d0;">${t(lang, 'peaActivePill')} ×${this.game.peas.length}</span>`
+        : '';
+    }
 
-    const activeHeroName = run.selectedHero === 'harv' ? 'Harv' : 'Ais';
+    const resReady = run.resonanceCharge >= run.resonanceMaxCharge;
     const phaseText =
       run.phase === 'exit_select'
         ? `🚪 ${t(lang, 'exitPhaseHint')}`
         : run.phase === 'aim'
-        ? run.lockedHero === null
-          ? t(lang, 'leadPickHint')
-          : t(lang, 'mandatoryHint', { hero: activeHeroName })
+        ? resReady
+          ? t(lang, 'cueResonanceReady')
+          : this.game.isPeaActive() && run.turnNumber === 1
+          ? t(lang, 'cuePeaTip')
+          : t(lang, 'cueChargeResonance', { cur: run.resonanceCharge, max: run.resonanceMaxCharge })
         : run.phase === 'launch'
         ? run.comboCount > 1
           ? `🔥 ${run.comboCount}× COMBO! (${run.turnDamageDealt} DMG)`
@@ -979,6 +1136,49 @@ export class UIOverlay {
         : run.phase === 'enemy_turn'
         ? `⚠ ${t(lang, 'enemyTurn')}`
         : `✦ ${t(lang, 'stageCleared')}`;
+
+    // Dynamic 2-Hero switcher cards (supports Harv, Ais, or Lil in any pairing!)
+    const duoButtonsHtml = this.game.heroes
+      .map((hero) => {
+        const isLocked = run.lockedHero === hero.heroId;
+        const isSel = run.selectedHero === hero.heroId;
+        const isTag = !isLocked && run.lastLaunchedHero !== null && run.lastLaunchedHero !== hero.heroId;
+        const styleClass = hero.heroId === 'ais' ? 'ais' : 'harv';
+        const avatarBg = hero.heroId === 'harv' ? '#b45309' : hero.heroId === 'lil' ? '#c2410c' : '#312e81';
+        const avatarBorder =
+          hero.heroId === 'harv'
+            ? '#fbbf24'
+            : hero.heroId === 'lil'
+            ? '#fb923c'
+            : PIGMENT_CATALOG[hero.activePigment].color;
+        const avatarIcon = hero.heroId === 'harv' ? '🏍' : hero.heroId === 'lil' ? '🦊' : '🎨';
+        const subText =
+          hero.heroId === 'harv'
+            ? hero.coatedPigment
+              ? t(lang, 'harvTires', { pigment: this.locPigment(hero.coatedPigment).name })
+              : t(lang, 'harvShort')
+            : hero.heroId === 'lil'
+            ? t(lang, 'lilShort')
+            : this.locPigment(hero.activePigment).short;
+
+        return `
+          <button class="hero-card-btn ${styleClass} ${isSel ? 'selected' : ''} ${isLocked ? 'locked' : ''}" data-switch-hero="${hero.heroId}">
+            ${
+              isLocked
+                ? `<span class="locked-chip">🔒 ${t(lang, 'restingBadge')}</span>`
+                : isTag
+                ? `<span class="tag-bonus-chip">${t(lang, 'relayBadge')}</span>`
+                : ''
+            }
+            <div class="hero-avatar" style="background:${avatarBg};border:2px solid ${avatarBorder};">${avatarIcon}</div>
+            <div class="hero-meta">
+              <span class="h-name">${hero.name.toUpperCase()}</span>
+              <span class="h-sub">${subText}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
 
     let inspectHtml = '';
     if (inspected) {
@@ -1141,7 +1341,7 @@ export class UIOverlay {
             <span class="mini-btn" style="color:#cbd5e1;">⚙ ${meta.cogs}</span>
             ${
               run.tutorial.active
-                ? `<button class="mini-btn" id="btn-exit-tut">✕ ${t(lang, 'tutExit')}</button>`
+                ? `<button class="mini-btn" id="btn-skip-tut" style="border-color:#fbbf24;color:#fde08d;">${t(lang, 'tutSkipBtn')}</button><button class="mini-btn" id="btn-exit-tut">✕</button>`
                 : `<button class="mini-btn" id="btn-map">🗺️</button><button class="mini-btn" id="btn-mid-ach">🏆</button><button class="mini-btn" id="btn-deck">📜 ${totalSkills}</button>`
             }
             <button class="mini-btn" id="btn-settings">⚙️</button>
@@ -1166,58 +1366,42 @@ export class UIOverlay {
 
       <div class="hud-bottom">
         <div class="hero-switch-row">
-          <button class="hero-card-btn harv ${run.selectedHero === 'harv' ? 'selected' : ''} ${harvLocked ? 'locked' : ''}" id="btn-harv">
-            ${
-              harvLocked
-                ? `<span class="locked-chip">🔒 ${t(lang, 'restingBadge')}</span>`
-                : harvTagReady
-                ? `<span class="tag-bonus-chip">${t(lang, 'relayBadge')}</span>`
-                : ''
-            }
-            <div class="hero-avatar" style="background:#b45309;border:2px solid #fbbf24;">🏍</div>
-            <div class="hero-meta">
-              <span class="h-name">HARV</span>
-              <span class="h-sub">${
-                harv?.coatedPigment
-                  ? t(lang, 'harvTires', { pigment: this.locPigment(harv.coatedPigment).name })
-                  : t(lang, 'harvShort')
-              }</span>
-            </div>
-          </button>
-
-          <button class="hero-card-btn ais ${run.selectedHero === 'ais' ? 'selected' : ''} ${aisLocked ? 'locked' : ''}" id="btn-ais">
-            ${
-              aisLocked
-                ? `<span class="locked-chip">🔒 ${t(lang, 'restingBadge')}</span>`
-                : aisTagReady
-                ? `<span class="tag-bonus-chip">${t(lang, 'relayBadge')}</span>`
-                : ''
-            }
-            <div class="hero-avatar" style="background:#312e81;border:2px solid ${
-              ais ? PIGMENT_CATALOG[ais.activePigment].color : '#38bdf8'
-            };">🎨</div>
-            <div class="hero-meta">
-              <span class="h-name">AIS</span>
-              <span class="h-sub">${
-                ais ? this.locPigment(ais.activePigment).short : 'Chromamancer'
-              }</span>
-            </div>
-          </button>
+          ${duoButtonsHtml}
         </div>
 
         <div class="pigment-bar">
-          <div class="pigment-pills">${pigmentButtons}</div>
+          <div class="pigment-pills">${subBarPills}</div>
           <div class="phase-hint">${phaseText}</div>
         </div>
       </div>
     `;
 
-    this.root.querySelector('#btn-harv')?.addEventListener('click', () =>
-      this.game.selectHero('harv')
-    );
-    this.root.querySelector('#btn-ais')?.addEventListener('click', () =>
-      this.game.selectHero('ais')
-    );
+    this.root.querySelectorAll<HTMLButtonElement>('[data-switch-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.selectHero(btn.dataset.switchHero as HeroId);
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-lil-stance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.setLilStance(btn.dataset.lilStance as LilStance);
+      });
+    });
+    this.root.querySelector('#btn-skip-tut')?.addEventListener('click', () => {
+      this.game.skipInteractiveTutorial();
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-pick-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.toggleSquadHero(btn.dataset.pickHero as HeroId);
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-guide]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.openCharacterGuide(btn.dataset.guide as 'harv' | 'ais' | 'lil' | 'pea');
+      });
+    });
+    this.root.querySelector('#btn-toggle-pea')?.addEventListener('click', () => {
+      this.game.togglePeaEquipped();
+    });
     this.root.querySelector('#btn-remove-ads')?.addEventListener('click', () => {
       sfx.unlock();
       sfx.playUiClick();

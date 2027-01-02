@@ -6,8 +6,10 @@ import type {
   EnemyEntity,
   EnemyIntent,
   HeroEntity,
+  HeroId,
   Language,
   MetaProgress,
+  PeaEntity,
   Vec2,
 } from './types';
 
@@ -16,49 +18,87 @@ export function nextEntityId(prefix: string): string {
   return `${prefix}_${entityCounter++}`;
 }
 
-export function createHeroes(meta: MetaProgress): { harv: HeroEntity; ais: HeroEntity } {
+export function createHeroById(heroId: HeroId, meta: MetaProgress, x: number, y: number): HeroEntity {
   const mod = ENGINE_MOD_CATALOG[meta.selectedEngineMod] ?? ENGINE_MOD_CATALOG.siege_v2;
-
-  const harv: HeroEntity = {
-    id: 'hero_harv',
-    kind: 'hero',
-    heroId: 'harv',
-    name: 'Harv',
-    title: 'The Piston Paladin',
-    x: 185,
-    y: 715,
-    vx: 0,
-    vy: 0,
-    radius: 24,
-    mass: 2.35 * mod.massMult,
-    restitution: 0.86,
-    friction: 0.025,
-    active: true,
-    bounces: 0,
-    maxBounces: 7 + mod.bounceBonus,
-    teleportCooldown: 0,
-    laserCooldown: 0,
-    angle: -Math.PI / 2,
-    baseSpeed: 1220 * mod.speedMult,
-    baseDamage: 24,
-    activePigment: meta.selectedStartingPigment,
-    coatedPigment: null,
-    coatedTurns: 0,
-    hitFlash: 0,
-    resonanceGlow: 0,
-    lastTrailX: 185,
-    lastTrailY: 715,
-    wasLaunchedThisTurn: false,
-  };
-
-  const ais: HeroEntity = {
+  if (heroId === 'harv') {
+    return {
+      id: 'hero_harv',
+      kind: 'hero',
+      heroId: 'harv',
+      name: 'Harv',
+      title: 'The Piston Paladin',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      radius: 24,
+      mass: 2.35 * mod.massMult,
+      restitution: 0.86,
+      friction: 0.025,
+      active: true,
+      bounces: 0,
+      maxBounces: 7 + mod.bounceBonus,
+      teleportCooldown: 0,
+      laserCooldown: 0,
+      angle: -Math.PI / 2,
+      baseSpeed: 1220 * mod.speedMult,
+      baseDamage: 24,
+      activePigment: meta.selectedStartingPigment,
+      coatedPigment: null,
+      coatedTurns: 0,
+      lilStance: 'pounce',
+      peaBoostCharges: 0,
+      hitFlash: 0,
+      resonanceGlow: 0,
+      lastTrailX: x,
+      lastTrailY: y,
+      wasLaunchedThisTurn: false,
+    };
+  }
+  if (heroId === 'lil') {
+    return {
+      id: 'hero_lil',
+      kind: 'hero',
+      heroId: 'lil',
+      name: 'Lil',
+      title: 'The Feral Foxlet',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      radius: 17,
+      mass: 1.05,
+      restitution: 0.98,
+      friction: 0.014,
+      active: true,
+      bounces: 0,
+      maxBounces: 13,
+      teleportCooldown: 0,
+      laserCooldown: 0,
+      angle: -Math.PI / 2,
+      baseSpeed: 1580,
+      baseDamage: 19,
+      activePigment: meta.selectedStartingPigment,
+      coatedPigment: null,
+      coatedTurns: 0,
+      lilStance: 'pounce',
+      peaBoostCharges: 0,
+      hitFlash: 0,
+      resonanceGlow: 0,
+      lastTrailX: x,
+      lastTrailY: y,
+      wasLaunchedThisTurn: false,
+    };
+  }
+  // Ais — The Chromamancer
+  return {
     id: 'hero_ais',
     kind: 'hero',
     heroId: 'ais',
     name: 'Ais',
     title: 'The Chromamancer',
-    x: 355,
-    y: 715,
+    x,
+    y,
     vx: 0,
     vy: 0,
     radius: 19,
@@ -76,14 +116,54 @@ export function createHeroes(meta: MetaProgress): { harv: HeroEntity; ais: HeroE
     activePigment: meta.selectedStartingPigment,
     coatedPigment: null,
     coatedTurns: 0,
+    lilStance: 'pounce',
+    peaBoostCharges: 0,
     hitFlash: 0,
     resonanceGlow: 0,
-    lastTrailX: 355,
-    lastTrailY: 715,
+    lastTrailX: x,
+    lastTrailY: y,
     wasLaunchedThisTurn: false,
   };
+}
 
-  return { harv, ais };
+export function createHeroes(meta: MetaProgress): { harv: HeroEntity; ais: HeroEntity } {
+  return {
+    harv: createHeroById('harv', meta, 185, 715),
+    ais: createHeroById('ais', meta, 355, 715),
+  };
+}
+
+export function createSquadHeroes(meta: MetaProgress): HeroEntity[] {
+  const [first, second] = meta.selectedDuo;
+  return [
+    createHeroById(first, meta, 188, 720),
+    createHeroById(second, meta, 352, 720),
+  ];
+}
+
+export function createPeaCompanion(cloneIndex: number, x: number, y: number): PeaEntity {
+  return {
+    id: `pea_${cloneIndex}_${entityCounter++}`,
+    kind: 'pea',
+    cloneIndex,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    radius: 20,
+    mass: 100,
+    restitution: 1.25,
+    friction: 0.1,
+    active: true,
+    bounces: 0,
+    maxBounces: 99,
+    teleportCooldown: 0,
+    laserCooldown: 0,
+    immovable: true,
+    hitCooldown: 0,
+    hitFlash: 0,
+    teleportAnim: 1,
+  };
 }
 
 interface EnemyTemplate {
@@ -459,6 +539,7 @@ export function createEnemy(
     pigment: null,
     pigmentStacks: 0,
     poisonTurns: 0,
+    bleedStacks: 0,
     intent: {
       type: 'melee_cleave',
       damage: 10,

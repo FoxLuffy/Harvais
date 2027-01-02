@@ -19,7 +19,14 @@ import type {
   WallHitEvent,
 } from '../engine/physics';
 import { getAchievementById } from './achievements';
-import { computeEnemyIntent, createEnemy, createHeroes, nextEntityId } from './entities';
+import {
+  computeEnemyIntent,
+  createEnemy,
+  createHeroes,
+  createPeaCompanion,
+  createSquadHeroes,
+  nextEntityId,
+} from './entities';
 import { rollWorldEvent } from './events';
 import { SKILL_NL, STAGE_NL, t } from './i18n';
 import {
@@ -28,6 +35,7 @@ import {
   getStageIndexForBiomeVariant,
 } from './maps';
 import {
+  CHARACTER_UNLOCK_COSTS,
   clearActiveRunSnapshot,
   createDefaultMeta,
   ENGINE_MOD_CATALOG,
@@ -42,6 +50,7 @@ import {
 import { ArenaRenderer } from './renderer';
 import { getSkillById, rollDraftChoices, SKILL_POOL } from './skills';
 import {
+  CHARACTER_TUTORIALS,
   DEVIL_INVITATION_CUTSCENE,
   DEVIL_TRUE_FINAL_ENDING_CUTSCENE,
   getPrologueForVictories,
@@ -60,9 +69,11 @@ import type {
   HeroId,
   Language,
   LightningArc,
+  LilStance,
   MetaProgress,
   PaintedWallSegment,
   Particle,
+  PeaEntity,
   PhysicsBody,
   PigmentType,
   RunState,
@@ -92,6 +103,7 @@ export class HarvaisGame {
   public savedRunPreview: SavedRunSnapshot | null = null;
   public currentStage: StageBlueprint;
   public heroes: HeroEntity[] = [];
+  public peas: PeaEntity[] = [];
   public enemies: EnemyEntity[] = [];
   public obstacles: ArenaObstacle[] = [];
   public exitGates: ExitGate[] = [];
@@ -130,6 +142,7 @@ export class HarvaisGame {
   private exitGateTransitioning = false;
   private mapReturnScreen: RunState['screen'] = 'playing';
   private achReturnScreen: RunState['screen'] = 'title';
+  private storyQueue: StorySequence[] = [];
 
   // Pointer / Slingshot Aim state
   private pointerDown = false;
@@ -250,8 +263,8 @@ export class HarvaisGame {
   }
 
   private setupPreviewArena(): void {
-    const { harv, ais } = createHeroes(this.meta);
-    this.heroes = [harv, ais];
+    this.heroes = createSquadHeroes(this.meta);
+    this.peas = [];
     this.currentStage = cloneStageBlueprint(0);
     this.obstacles = this.currentStage.obstacles;
     this.enemies = this.currentStage.spawns.map((s) =>
@@ -290,6 +303,7 @@ export class HarvaisGame {
       },
       currentStage: this.currentStage,
       heroes: this.heroes.map((h) => ({ ...h, vx: 0, vy: 0 })),
+      peas: this.peas.map((p) => ({ ...p, vx: 0, vy: 0 })),
       enemies: this.enemies.map((e) => ({ ...e, vx: 0, vy: 0 })),
       obstacles: this.obstacles.map((o) => ({ ...o })),
       exitGates: this.exitGates.map((g) => ({ ...g })),
@@ -310,6 +324,7 @@ export class HarvaisGame {
     };
     this.currentStage = snap.currentStage;
     this.heroes = snap.heroes;
+    this.peas = snap.peas ?? [];
     this.enemies = snap.enemies;
     this.obstacles = snap.obstacles;
     this.exitGates = snap.exitGates ?? [];
@@ -467,8 +482,98 @@ export class HarvaisGame {
   }
 
   private checkCogAchievement(): void {
-    if (this.meta.cogs >= 250) {
+    if (this.meta.cogs >= 400) {
       this.unlockAchievement('ach_cog_baron');
+    }
+  }
+
+  public unlockCharacter(who: 'lil' | 'pea'): boolean {
+    if (this.meta.victories < 1) return false;
+    const cost = CHARACTER_UNLOCK_COSTS[who];
+    if (this.meta.cogs < cost) return false;
+
+    if (who === 'lil') {
+      if (this.meta.unlockedHeroes.includes('lil')) return false;
+      this.meta.cogs -= cost;
+      this.meta.unlockedHeroes.push('lil');
+      this.meta.selectedDuo = ['harv', 'lil'];
+    } else {
+      if (this.meta.peaUnlocked) return false;
+      this.meta.cogs -= cost;
+      this.meta.peaUnlocked = true;
+      this.meta.peaEquipped = true;
+    }
+    saveMetaProgress(this.meta);
+    sfx.playVictory();
+    this.setupPreviewArena();
+    this.emitUI();
+    return true;
+  }
+
+  public toggleSquadHero(heroId: HeroId): void {
+    if (!this.meta.unlockedHeroes.includes(heroId)) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    const [a, b] = this.meta.selectedDuo;
+    if (a === heroId || b === heroId) {
+      // Keep at least 2 heroes; clicking an already selected hero moves it to lead slot
+      this.meta.selectedDuo = a === heroId ? [a, b] : [b, a];
+    } else {
+      // Replace second slot with newly picked hero
+      this.meta.selectedDuo = [a, heroId];
+    }
+    saveMetaProgress(this.meta);
+    this.setupPreviewArena();
+    this.emitUI();
+  }
+
+  public togglePeaEquipped(): void {
+    if (!this.meta.peaUnlocked) return;
+    sfx.unlock();
+    sfx.playPeaBounce();
+    this.meta.peaEquipped = !this.meta.peaEquipped;
+    saveMetaProgress(this.meta);
+    this.emitUI();
+  }
+
+  public setLilStance(stance: LilStance): void {
+    const lil = this.getHero('lil');
+    if (!lil) return;
+    sfx.unlock();
+    sfx.playUiClick();
+    lil.lilStance = stance;
+    this.emitUI();
+  }
+
+  public resetTutorials(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.meta.tutorialCompleted = false;
+    this.meta.tutorialSkipped = false;
+    this.meta.seenCharTutorials = [];
+    saveMetaProgress(this.meta);
+    this.pushToast('🎯', t(this.meta.language, 'tutReenabledToast'), undefined, '#38bdf8', 3.8);
+    this.emitUI();
+  }
+
+  public openCharacterGuide(who: 'harv' | 'ais' | 'lil' | 'pea'): void {
+    this.openStory(CHARACTER_TUTORIALS[who]);
+  }
+
+  public skipInteractiveTutorial(): void {
+    sfx.unlock();
+    sfx.playUiClick();
+    this.meta.tutorialSkipped = true;
+    saveMetaProgress(this.meta);
+    this.startNewRun(true);
+  }
+
+  private queueStory(seq: StorySequence): void {
+    if (!this.run.activeStory) {
+      this.run.activeStory = seq;
+      this.run.storyLineIndex = 0;
+    } else {
+      this.storyQueue.push(seq);
     }
   }
 
@@ -494,6 +599,12 @@ export class HarvaisGame {
   private finishActiveStory(): void {
     this.run.activeStory = null;
     this.run.storyLineIndex = 0;
+    if (this.storyQueue.length > 0) {
+      this.run.activeStory = this.storyQueue.shift()!;
+      this.run.storyLineIndex = 0;
+      this.emitUI();
+      return;
+    }
     const postAction = this.run.pendingPostStoryAction;
     this.run.pendingPostStoryAction = null;
     if (postAction === 'victory_archivist') {
@@ -517,11 +628,19 @@ export class HarvaisGame {
     this.emitUI();
   }
 
-  public startNewRun(): void {
+  public startNewRun(bypassFirstTimeTutorial = false): void {
     sfx.unlock();
     sfx.playUiClick();
+
+    // Auto-start Interactive Tutorial on very first run unless completed or skipped!
+    if (!bypassFirstTimeTutorial && !this.meta.tutorialCompleted && !this.meta.tutorialSkipped) {
+      this.startTutorial();
+      return;
+    }
+
     clearActiveRunSnapshot();
     this.savedRunPreview = null;
+    this.storyQueue = [];
     const isFirstRun = this.meta.totalRuns === 0;
     this.meta.totalRuns++;
     saveMetaProgress(this.meta);
@@ -533,14 +652,24 @@ export class HarvaisGame {
     this.run.actIndex = 0;
     this.run.worldMap = generateActMap(0, this.meta.victories, this.run.worldMode);
     this.run.currentNodeType = 'combat';
-    // Secret Act IV now ONLY unlocks when you find & beat a hidden Side-Door Secret Rift during your run (unlocked after 1+ wins)!
     this.run.hasChromaticKey = false;
     this.run.secretRiftSeenThisRun = false;
 
-    const { harv, ais } = createHeroes(this.meta);
-    this.heroes = [harv, ais];
+    this.heroes = createSquadHeroes(this.meta);
+    this.run.selectedHero = this.heroes[0].heroId;
     const startStageIdx = getStageIndexForBiomeVariant(this.run.worldMap.biome, 0);
     this.loadStage(startStageIdx, false, false);
+
+    // Trigger New Character Tutorials the FIRST time you play with Lil or Pea (or any new char)!
+    const toIntroduce: Array<'harv' | 'ais' | 'lil' | 'pea'> = [];
+    for (const h of this.heroes) {
+      if (!this.meta.seenCharTutorials.includes(h.heroId)) {
+        toIntroduce.push(h.heroId);
+      }
+    }
+    if (this.meta.peaUnlocked && this.meta.peaEquipped && !this.meta.seenCharTutorials.includes('pea')) {
+      toIntroduce.push('pea');
+    }
 
     if (this.meta.showStory) {
       const seq =
@@ -549,11 +678,19 @@ export class HarvaisGame {
           : isFirstRun || this.meta.victories >= 1
           ? getPrologueForVictories(this.meta.victories)
           : STAGE_STORIES[0];
-      if (seq) {
-        this.run.activeStory = seq;
-        this.run.storyLineIndex = 0;
+      if (seq) this.queueStory(seq);
+    }
+
+    // Queue Character Tutorials for any unseen characters (especially Lil & Pea!)
+    for (const who of toIntroduce) {
+      this.meta.seenCharTutorials.push(who);
+      // Only auto-popup Lil & Pea (plus Harv/Ais if player skipped the interactive Proving Grounds!)
+      if (who === 'lil' || who === 'pea' || this.meta.tutorialSkipped) {
+        this.queueStory(CHARACTER_TUTORIALS[who]);
       }
     }
+    saveMetaProgress(this.meta);
+
     this.persistActiveRun();
     this.emitUI();
   }
@@ -780,6 +917,7 @@ export class HarvaisGame {
     this.exitGateTransitioning = false;
 
     this.enemies = [];
+    this.peas = [];
     this.afterimages = [];
     this.exhaustNodes = [];
     this.paintedWalls = [];
@@ -922,7 +1060,13 @@ export class HarvaisGame {
     const vipMult = this.skillRank('relic_tinker_vip_card') > 0 ? 0.7 : 1.0;
     const mult = asc.shopPriceMult * vipMult;
 
-    const picks = rollDraftChoices(this.run.skills, this.meta, Math.random() < 0.45);
+    const picks = rollDraftChoices(
+      this.run.skills,
+      this.meta,
+      Math.random() < 0.45,
+      this.getActiveHeroIds(),
+      this.isPeaActive()
+    );
     const offers: ShopOffer[] = [];
     picks.slice(0, 2).forEach((skill, i) => {
       const base = skill.rarity === 'legendary' ? 95 : skill.rarity === 'rare' ? 65 : 42;
@@ -1204,7 +1348,13 @@ export class HarvaisGame {
       this.run.currentNodeType === 'elite' ||
       this.run.currentNodeType === 'secret' ||
       this.run.currentNodeType === 'treasure';
-    this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, highRarity);
+    this.run.draftChoices = rollDraftChoices(
+      this.run.skills,
+      this.meta,
+      highRarity,
+      this.getActiveHeroIds(),
+      this.isPeaActive()
+    );
     this.emitUI();
   }
 
@@ -1253,6 +1403,60 @@ export class HarvaisGame {
     this.openScreen('title');
   }
 
+  public getActiveHeroIds(): HeroId[] {
+    return this.heroes.map((h) => h.heroId);
+  }
+
+  public isPeaActive(): boolean {
+    return !this.run.tutorial.active && this.meta.peaUnlocked && this.meta.peaEquipped;
+  }
+
+  private spawnOrTeleportPeas(playFx = true): void {
+    if (!this.isPeaActive()) {
+      this.peas = [];
+      return;
+    }
+    const desiredCount = 1 + this.skillRank('relic_peanut_pod');
+    while (this.peas.length < desiredCount) {
+      this.peas.push(createPeaCompanion(this.peas.length, 270, 500));
+    }
+    if (this.peas.length > desiredCount) {
+      this.peas = this.peas.slice(0, desiredCount);
+    }
+
+    // Teleport every Pea to a fresh clear tactical spot in the arena!
+    for (let i = 0; i < this.peas.length; i++) {
+      const pea = this.peas[i];
+      let chosenX = 270;
+      let chosenY = 500;
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const cx = ARENA_BOUNDS.left + 68 + Math.random() * (ARENA_BOUNDS.right - ARENA_BOUNDS.left - 136);
+        const cy = ARENA_BOUNDS.top + 135 + Math.random() * (ARENA_BOUNDS.bottom - ARENA_BOUNDS.top - 290);
+        const overlapsHero = this.heroes.some((h) => dist(cx, cy, h.x, h.y) < h.radius + 46);
+        const overlapsEnemy = this.enemies.some((e) => e.active && dist(cx, cy, e.x, e.y) < e.radius + 46);
+        const overlapsPea = this.peas.some((other, oi) => oi < i && dist(cx, cy, other.x, other.y) < 72);
+        const overlapsObs = this.obstacles.some((o) => dist(cx, cy, o.x, o.y) < (o.radius ?? 45) + 34);
+        if (!overlapsHero && !overlapsEnemy && !overlapsPea && !overlapsObs) {
+          chosenX = cx;
+          chosenY = cy;
+          break;
+        }
+      }
+      pea.x = chosenX;
+      pea.y = chosenY;
+      pea.vx = 0;
+      pea.vy = 0;
+      pea.hitCooldown = 0;
+      pea.teleportAnim = 1;
+      if (playFx) {
+        this.spawnShockwave(pea.x, pea.y, 44, '#facc15', 3);
+        this.spawnParticles(pea.x, pea.y, 8, '#86efac', 40, 140, 'spark');
+      }
+    }
+    if (playFx && this.peas.length > 0) {
+      sfx.playTeleport();
+    }
+  }
   public rerollDraft(): void {
     if (this.run.rerollsLeft <= 0) return;
     sfx.unlock();
@@ -1261,7 +1465,9 @@ export class HarvaisGame {
     this.run.draftChoices = rollDraftChoices(
       this.run.skills,
       this.meta,
-      this.currentStage.isBoss
+      this.currentStage.isBoss,
+      this.getActiveHeroIds(),
+      this.isPeaActive()
     );
     this.emitUI();
   }
@@ -1319,25 +1525,29 @@ export class HarvaisGame {
     this.floatingTexts = [];
     this.renderer.clearDecals();
 
-    // Position duo cleanly at bottom deployment line
-    const harv = this.getHero('harv');
-    const ais = this.getHero('ais');
-    if (harv && ais) {
-      harv.x = 188;
-      harv.y = 720;
-      harv.vx = 0;
-      harv.vy = 0;
-      harv.angle = -Math.PI / 2;
-      harv.coatedPigment = null;
-      harv.coatedTurns = 0;
-      harv.active = true;
+    // Position active duo cleanly at bottom deployment line
+    const [h0, h1] = this.heroes;
+    if (h0 && h1) {
+      h0.x = 188;
+      h0.y = 720;
+      h0.vx = 0;
+      h0.vy = 0;
+      h0.angle = -Math.PI / 2;
+      h0.coatedPigment = null;
+      h0.coatedTurns = 0;
+      h0.peaBoostCharges = 0;
+      h0.active = true;
 
-      ais.x = 352;
-      ais.y = 720;
-      ais.vx = 0;
-      ais.vy = 0;
-      ais.angle = -Math.PI / 2;
-      ais.active = true;
+      h1.x = 352;
+      h1.y = 720;
+      h1.vx = 0;
+      h1.vy = 0;
+      h1.angle = -Math.PI / 2;
+      h1.coatedPigment = null;
+      h1.coatedTurns = 0;
+      h1.peaBoostCharges = 0;
+      h1.active = true;
+      this.run.selectedHero = h0.heroId;
     }
 
     // Spawn enemies + Ascension / Elite / Highway to Hell scaling
@@ -1373,8 +1583,9 @@ export class HarvaisGame {
       this.enemies.push(createEnemy(addType, 270, 380, this.run.ascension, true, this.heroes));
     }
 
-    // Apply start-of-turn shield from Wax-Seal Aegis
+    // Apply start-of-turn shield & spawn Pea companion(s)!
     this.applyTurnStartEffects();
+    this.spawnOrTeleportPeas(false);
 
     const nlStage = this.meta.language === 'nl' ? STAGE_NL[stageIndex] : undefined;
     const label = isEliteNode ? '💀 ELITE' : nlStage?.stageLabel ?? this.currentStage.stageLabel;
@@ -1609,7 +1820,7 @@ export class HarvaisGame {
             dir.y,
             hero.radius,
             hero.id,
-            [...this.heroes, ...this.enemies],
+            [...this.heroes, ...this.peas, ...this.enemies],
             this.obstacles,
             ARENA_BOUNDS,
             780,
@@ -1810,10 +2021,12 @@ export class HarvaisGame {
       h.lastTrailX = h.x;
       h.lastTrailY = h.y;
       h.friction =
-        (h.heroId === 'harv' ? 0.025 : 0.017) * (flywheel > 0 ? 0.6 : 1);
+        (h.heroId === 'harv' ? 0.025 : h.heroId === 'lil' ? 0.014 : 0.017) * (flywheel > 0 ? 0.6 : 1);
       h.maxBounces =
         (h.heroId === 'harv'
           ? 7 + (ENGINE_MOD_CATALOG[this.meta.selectedEngineMod]?.bounceBonus ?? 0)
+          : h.heroId === 'lil'
+          ? 13
           : 11 + pigmentBombard * 2) +
         flywheel * 4 +
         supercharger * 2;
@@ -1926,6 +2139,11 @@ export class HarvaisGame {
       if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - dt * 5);
       if (h.resonanceGlow > 0) h.resonanceGlow = Math.max(0, h.resonanceGlow - dt * 1.4);
     }
+    for (const p of this.peas) {
+      if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt * 4);
+      if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - dt);
+      if (p.teleportAnim > 0) p.teleportAnim = Math.max(0, p.teleportAnim - dt * 3);
+    }
     for (const e of this.enemies) {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
       if (e.squash > 0) e.squash = Math.max(0, e.squash - dt * 6);
@@ -1961,6 +2179,7 @@ export class HarvaisGame {
     // Run rock-solid sub-stepped physics
     const allBodies: PhysicsBody[] = [
       ...this.heroes,
+      ...this.peas,
       ...this.enemies,
       ...this.afterimages,
     ];
@@ -2030,6 +2249,8 @@ export class HarvaisGame {
             pigment: h.coatedPigment,
             ignited: false,
           });
+        } else if (h.heroId === 'lil' && moved > 20) {
+          this.spawnParticles(h.x, h.y, 2, h.lilStance === 'foxfire' ? '#fb923c' : '#fde047', 25, 90, 'spark');
         } else if (h.heroId === 'ais' && moved > 24) {
           // Subtle luminous paint droplets along Ais's fast dashes
           this.renderer.stampDecal({
@@ -2148,6 +2369,28 @@ export class HarvaisGame {
           alpha: 0.42,
           seed: Math.floor(Math.random() * 99999),
         });
+      }
+
+      // Lil's Foxfire Stance & Nine-Tail Foxfire on wall bounce!
+      if (hero.heroId === 'lil') {
+        if (hero.lilStance === 'foxfire') {
+          const target = this.findNearestEnemy(x, y);
+          if (target) {
+            this.spawnLightning(x, y, target.x, target.y, '#fb923c');
+            this.dealDamageToEnemy(target, 16, '#fdba74', false, 'FOXFIRE!');
+          }
+        }
+        const foxTails = this.skillRank('foxfire_tails');
+        if (foxTails > 0 && hero.bounces % 3 === 0) {
+          const burstDmg = 50 * foxTails;
+          this.spawnShockwave(hero.x, hero.y, 145, '#fb923c', 5);
+          this.run.resonanceCharge = Math.min(this.run.resonanceMaxCharge, this.run.resonanceCharge + 1);
+          for (const e of this.enemies) {
+            if (e.active && dist(hero.x, hero.y, e.x, e.y) <= 145 + e.radius) {
+              this.dealDamageToEnemy(e, burstDmg, '#fde047', true, 'NINE-TAIL BURST!');
+            }
+          }
+        }
       }
 
       // Prismatic Echo skill: spawn 2 chromatic afterimages per stack on wall bounce!
@@ -2359,6 +2602,14 @@ export class HarvaisGame {
   private handleBodyHit(ev: BodyHitEvent): void {
     const { a, b, x, y, nx, ny, impactSpeed } = ev;
 
+    // 0. HERO <-> PEA: PEANUT SUPER-BOUNCE!!
+    if ((a.kind === 'hero' && b.kind === 'pea') || (b.kind === 'hero' && a.kind === 'pea')) {
+      const hero = (a.kind === 'hero' ? a : b) as HeroEntity;
+      const pea = (a.kind === 'pea' ? a : b) as PeaEntity;
+      this.handleHeroHitPea(hero, pea);
+      return;
+    }
+
     // 1. HERO <-> HERO: RESONANCE COMBO (Only triggers when Resonance Charge is FULL!)
     if (a.kind === 'hero' && b.kind === 'hero') {
       const ha = a as HeroEntity;
@@ -2424,6 +2675,41 @@ export class HarvaisGame {
     }
   }
 
+  private handleHeroHitPea(hero: HeroEntity, pea: PeaEntity): void {
+    if (pea.hitCooldown > 0) return;
+    pea.hitCooldown = 0.22;
+    pea.hitFlash = 1;
+
+    sfx.playPeaBounce();
+    this.addHitStop(0.032);
+    this.addShake(7);
+
+    // HUGE PEANUT BOOST: +45% Speed, +2 Free Bounces, +1 Resonance Charge, +1 Damage Buff, +6 Shield!
+    hero.vx *= 1.45;
+    hero.vy *= 1.45;
+    hero.maxBounces += 2;
+    hero.peaBoostCharges++;
+    this.run.partyShield += 6;
+    this.run.resonanceCharge = Math.min(this.run.resonanceMaxCharge, this.run.resonanceCharge + 1);
+
+    this.spawnShockwave(pea.x, pea.y, 125, '#facc15', 5);
+    this.spawnParticles(pea.x, pea.y, 18, '#fde047', 90, 290, 'shard');
+    this.spawnFloat(pea.x, pea.y - 28, '🥜 PEANUT BOOST!', '#fde047', 1.2, true, '+45% SPD • +1⚡ • +DMG');
+
+    // Launch crunchy homing Nut-Shell Shards at nearby enemies!
+    const roasted = this.skillRank('roasted_peanuts');
+    const shardCount = 2 + (roasted > 0 ? roasted + 1 : 0);
+    if (roasted > 0) {
+      this.healParty(4 + (roasted - 1) * 2);
+    }
+    const targets = this.findNearestEnemies(pea.x, pea.y, shardCount);
+    for (const target of targets) {
+      this.spawnLightning(pea.x, pea.y, target.x, target.y, '#facc15');
+      this.dealDamageToEnemy(target, 20 + roasted * 10, '#fde047', false, 'NUT SHARD!');
+    }
+    this.emitUI();
+  }
+
   private triggerResonanceCombo(
     striker: HeroEntity,
     partner: HeroEntity,
@@ -2477,7 +2763,45 @@ export class HarvaisGame {
     const pigment = ais?.activePigment ?? 'crimson';
     const pigInfo = PIGMENT_CATALOG[pigment];
 
-    if (harvHitAis) {
+    if (partner.heroId === 'lil') {
+      // ANY HERO hits Lil -> FOXFIRE RICOCHET! Launches Lil at 1.55x speed with a Foxfire Shockwave!
+      const pDir = norm({
+        x: partner.vx !== 0 || partner.vy !== 0 ? partner.vx : nx,
+        y: partner.vx !== 0 || partner.vy !== 0 ? partner.vy : ny,
+      });
+      const foxSpeed = Math.max(1520, Math.hypot(partner.vx, partner.vy) * (1.55 + perpRank * 0.3));
+      partner.vx = pDir.x * foxSpeed;
+      partner.vy = pDir.y * foxSpeed;
+      const waveRadius = 185 + perpRank * 25;
+      const waveDmg = Math.round(30 * (1 + perpRank * 0.45 + this.skillRank('dynamo_alternator') * 0.15) * (sparkplug > 0 ? 1.5 : 1));
+      this.spawnShockwave(partner.x, partner.y, waveRadius, '#fb923c', 6);
+      this.spawnParticles(partner.x, partner.y, 26, '#fb923c', 120, 380, 'shard');
+      this.spawnFloat(x, y - 24, '🦊 FOXFIRE RICOCHET!', '#fb923c', 1.25, true, 'LIL 1.55× DASH');
+      for (const e of this.enemies) {
+        if (e.active && dist(partner.x, partner.y, e.x, e.y) <= waveRadius + e.radius) {
+          e.bleedStacks += 2;
+          this.dealDamageToEnemy(e, waveDmg, '#fdba74', true, 'FOXFIRE!');
+        }
+      }
+    } else if (striker.heroId === 'lil') {
+      // Lil hits Partner -> FERAL FRENZY! +35% partner speed, +1 free bounce, & Wild Bleed AoE!
+      const pDir = norm({
+        x: partner.vx !== 0 || partner.vy !== 0 ? partner.vx : -nx,
+        y: partner.vx !== 0 || partner.vy !== 0 ? partner.vy : -ny,
+      });
+      const boostSpeed = Math.max(1260, Math.hypot(partner.vx, partner.vy) * (1.35 + perpRank * 0.25));
+      partner.vx = pDir.x * boostSpeed;
+      partner.vy = pDir.y * boostSpeed;
+      partner.maxBounces += 1;
+      this.spawnShockwave(partner.x, partner.y, 180, '#fb923c', 5);
+      this.spawnFloat(x, y - 24, '🐾 FERAL FRENZY!', '#fde047', 1.2, true, '+35% SPD & BLEED AOE');
+      for (const e of this.enemies) {
+        if (e.active && dist(partner.x, partner.y, e.x, e.y) <= 180 + e.radius) {
+          e.bleedStacks += 2;
+          this.dealDamageToEnemy(e, 24, '#fca5a5', true, 'BLEED +2');
+        }
+      }
+    } else if (harvHitAis) {
       // Harv hits Ais -> Launches Ais like a billiard ball at 1.4x speed + Chromatic Shockwave!
       const pDir = norm({
         x: partner.vx !== 0 || partner.vy !== 0 ? partner.vx : nx,
@@ -2696,6 +3020,13 @@ export class HarvaisGame {
       dmg *= 1.45;
     }
 
+    // Pea Boost Buff (+40% + 20% per Twin-Shell Pod stack!)
+    if (hero.peaBoostCharges > 0) {
+      const podRank = this.skillRank('relic_peanut_pod');
+      dmg *= 1.4 + podRank * 0.2;
+      hero.peaBoostCharges--;
+    }
+
     // Achievement Shop Relics Damage Multipliers
     if (this.skillRank('relic_sovereign_supercharger') > 0) {
       dmg *= 1.28;
@@ -2711,6 +3042,8 @@ export class HarvaisGame {
     const critChance =
       0.08 +
       this.skillRank('crit_crankshaft') * 0.22 +
+      (hero.heroId === 'lil' && hero.lilStance === 'pounce' ? 0.25 : 0) +
+      (hero.heroId === 'lil' ? this.skillRank('wild_pounce_claws') * 0.18 : 0) +
       (this.skillRank('relic_chronicle_bookmark') > 0 ? 0.1 : 0) +
       (this.skillRank('relic_devils_pinkslip') > 0 ? 0.2 : 0) +
       (speed > 1350 ? 0.12 : 0);
@@ -2738,6 +3071,24 @@ export class HarvaisGame {
 
     this.dealDamageToEnemy(enemy, finalDmg, hitColor, isCrit);
     this.spawnParticles(x, y, heavy ? 16 : 10, hitColor, 90, 290, 'spark');
+
+    // Lil — Feral Foxlet Claws: applies Feral Bleed + Double-Claw Slash in Pounce stance / Razor Claws!
+    if (hero.heroId === 'lil' && enemy.active) {
+      const bleedAdd = hero.lilStance === 'howl' ? 2 : 1;
+      enemy.bleedStacks = Math.min(10, enemy.bleedStacks + bleedAdd);
+      if (hero.lilStance === 'howl') {
+        for (const other of this.enemies) {
+          if (other.active && other.id !== enemy.id && dist(enemy.x, enemy.y, other.x, other.y) <= 135) {
+            other.bleedStacks = Math.min(10, other.bleedStacks + 1);
+          }
+        }
+      }
+      const clawRank = this.skillRank('wild_pounce_claws');
+      if (speed > 450 && (hero.lilStance === 'pounce' || clawRank > 0)) {
+        const secondDmg = Math.max(5, Math.round(finalDmg * (0.4 + clawRank * 0.4)));
+        this.dealDamageToEnemy(enemy, secondDmg, '#fb923c', false, 'CLAW ×2!');
+      }
+    }
 
     // Pinball Emperor's Crown: every hit at 5x Combo or higher blasts a 45-DMG shockwave!
     if (this.skillRank('relic_domino_crown') > 0 && this.run.comboCount >= 5) {
@@ -3153,6 +3504,15 @@ export class HarvaisGame {
       }
     }
 
+    // Feral Pack Howl: defeating a bleeding enemy spreads 2 Bleed stacks to nearby foes!
+    if (enemy.bleedStacks > 0 && this.skillRank('feral_pack_howl') > 0) {
+      for (const other of this.enemies) {
+        if (other.active && dist(enemy.x, enemy.y, other.x, other.y) <= 190) {
+          other.bleedStacks = Math.min(10, other.bleedStacks + 2);
+        }
+      }
+    }
+
     // Track Story & Secret Boss Achievements!
     if (enemy.archetype === 'sovereign_engine') this.unlockAchievement('ach_first_crown');
     if (enemy.archetype === 'crucible_colossus') this.unlockAchievement('ach_foundry_breaker');
@@ -3255,11 +3615,17 @@ export class HarvaisGame {
   // =========================================================
 
   private startEnemyTurn(): void {
-    // Tick Viridian Corrosive Burn before enemies act
+    // Tick Viridian Corrosive Burn & Lil's Feral Bleed before enemies act!
+    const packHowl = this.skillRank('feral_pack_howl');
     for (const e of this.enemies) {
       if (e.active && e.poisonTurns > 0) {
         e.poisonTurns--;
         this.dealDamageToEnemy(e, Math.round(14 * this.getPigmentDamageMult()), '#34d399', false, 'CORRODE');
+      }
+      if (e.active && e.bleedStacks > 0) {
+        const bleedDmg = Math.round(e.bleedStacks * 8 * (1 + packHowl * 0.65));
+        this.dealDamageToEnemy(e, bleedDmg, '#fb7185', false, `BLEED ×${e.bleedStacks}`);
+        e.bleedStacks = Math.max(0, e.bleedStacks - 1);
       }
     }
 
@@ -3284,15 +3650,19 @@ export class HarvaisGame {
       this.run.phase = 'aim';
       this.run.turnNumber++;
 
-      // MANDATORY HERO ALTERNATION: automatically hand off to the other hero and lock the one who just acted!
-      if (this.run.lastLaunchedHero) {
-        const nextHero: HeroId = this.run.lastLaunchedHero === 'harv' ? 'ais' : 'harv';
-        this.run.selectedHero = nextHero;
-        this.run.lockedHero = this.run.lastLaunchedHero;
-        this.run.tagTeamReady = true;
+      // MANDATORY HERO ALTERNATION across whichever 2 heroes are in your active squad!
+      if (this.run.lastLaunchedHero && this.heroes.length >= 2) {
+        const other = this.heroes.find((h) => h.heroId !== this.run.lastLaunchedHero);
+        if (other) {
+          this.run.selectedHero = other.heroId;
+          this.run.lockedHero = this.run.lastLaunchedHero;
+          this.run.tagTeamReady = true;
+        }
       }
 
       this.applyTurnStartEffects();
+      // Pea teleports to a fresh tactical spot EVERY turn!
+      this.spawnOrTeleportPeas(true);
       // Refresh intents for every surviving enemy
       for (const e of this.enemies) {
         if (e.active) {
@@ -3620,7 +3990,13 @@ export class HarvaisGame {
       this.run.currentNodeType === 'boss' ||
       this.run.currentNodeType === 'elite' ||
       this.run.currentNodeType === 'secret';
-    this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, highRarity);
+    this.run.draftChoices = rollDraftChoices(
+      this.run.skills,
+      this.meta,
+      highRarity,
+      this.getActiveHeroIds(),
+      this.isPeaActive()
+    );
     this.run.adDraftRerollUsedThisDraft = false;
     this.run.pendingPostDraftExit = true;
     this.run.screen = 'draft';
@@ -3790,6 +4166,7 @@ export class HarvaisGame {
       time: this.time,
       biome: this.currentStage.biome,
       heroes: this.heroes,
+      peas: this.peas,
       selectedHeroId: this.run.selectedHero,
       lockedHeroId: this.run.lockedHero,
       tagTeamReady: this.run.tagTeamReady,

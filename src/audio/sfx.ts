@@ -82,6 +82,15 @@ class SoundEngine {
         filter.Q.value = 3.5;
         osc1.frequency.value = 54;
         osc2.frequency.value = 108;
+      } else if (heroId === 'lil') {
+        // Agile feral foxlet whistle-growl
+        osc1.type = 'triangle';
+        osc2.type = 'sine';
+        filter.type = 'bandpass';
+        filter.frequency.value = 1150;
+        filter.Q.value = 2.6;
+        osc1.frequency.value = 480;
+        osc2.frequency.value = 720;
       } else {
         // Shimmering Chromamancer crystalline chime swell
         osc1.type = 'sine';
@@ -115,6 +124,12 @@ class SoundEngine {
       this.aimOsc2?.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.03);
       this.aimFilter?.frequency.setTargetAtTime(220 + clamped * 760, now, 0.03);
       this.aimGain?.gain.setTargetAtTime(0.035 + clamped * 0.045, now, 0.04);
+    } else if (heroId === 'lil') {
+      const baseFreq = 460 + clamped * 520;
+      this.aimOsc.frequency.setTargetAtTime(baseFreq, now, 0.03);
+      this.aimOsc2?.frequency.setTargetAtTime(baseFreq * 1.33, now, 0.03);
+      this.aimFilter?.frequency.setTargetAtTime(900 + clamped * 1700, now, 0.03);
+      this.aimGain?.gain.setTargetAtTime(0.026 + clamped * 0.04, now, 0.04);
     } else {
       const baseFreq = 360 + clamped * 440;
       this.aimOsc.frequency.setTargetAtTime(baseFreq, now, 0.03);
@@ -168,6 +183,11 @@ class SoundEngine {
       osc.stop(now + 0.28);
 
       this.playNoiseBurst(0.18, 650, 'bandpass', 0.12);
+    } else if (heroId === 'lil') {
+      // Zippy foxlet yip-dash!
+      this.playTone(620, 1280, 0.14, 'triangle', 0.08);
+      this.playTone(940, 1520, 0.12, 'sine', 0.06, 0.035);
+      this.playNoiseBurst(0.11, 1800, 'highpass', 0.07);
     } else {
       // Crystalline chime whoosh
       const freqs = [523.25, 783.99, 1046.5];
@@ -270,6 +290,12 @@ class SoundEngine {
   public playTeleport(): void {
     this.playTone(320, 1180, 0.16, 'sine', 0.08);
     this.playTone(980, 440, 0.14, 'triangle', 0.06, 0.05);
+  }
+
+  public playPeaBounce(): void {
+    this.playTone(440, 880, 0.12, 'triangle', 0.095);
+    this.playTone(660, 1320, 0.16, 'sine', 0.085, 0.03);
+    this.playTone(990, 1760, 0.18, 'triangle', 0.06, 0.06);
   }
 
   public playEnemyAttack(): void {

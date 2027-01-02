@@ -272,6 +272,31 @@ const EN: Dict = {
   simAdTitle: 'ANDROID TEST AD PREVIEW',
   simAdCancel: 'Cancel Ad',
   simAdWait: 'Reward in {sec}s...',
+
+  // Lil (Feral Foxlet), Pea (Peanut Companion), Squad & Tutorials
+  squadHeading: 'ACTIVE SQUAD (PICK 2 LAUNCHERS)',
+  lilTitle: 'Lil — Feral Foxlet',
+  lilCardDesc: 'Fastest foxlet on the board (13 bounces!), Feral Bleed claws & 3 wild stances. Unlocks after beating Act III!',
+  lilShort: 'Fast • Feral Bleed',
+  lilStancePounce: '🐾 Pounce',
+  lilStanceFoxfire: '🔥 Foxfire',
+  lilStanceHowl: '🌙 Howl',
+  peaTitle: 'Pea — Peanut Companion',
+  peaCardDesc: 'Special 3rd board token! Never takes your turn—teleports every turn & gives HUGE speed, bounce, +1⚡ & damage boosts when bounced off!',
+  peaActivePill: '🥜 PEA ON BOARD',
+  peaEquipOn: '🥜 Pea: ACTIVE',
+  peaEquipOff: '🥜 Pea: BENCHED',
+  unlockHeroesSection: 'Unlockable Heroes & Companions (After 1st Act III Win)',
+  lockedBeatAct3: 'Beat Act III once to unlock',
+  charGuideBtn: '? Guide',
+  tutSkipBtn: 'Skip Tutorial →',
+  tutReenableLabel: 'First-Run & New Hero Tutorials',
+  tutReenableDesc: 'Re-enable the Proving Grounds tutorial and Character Spotlights.',
+  tutReenableBtn: 'Re-enable',
+  tutReenabledToast: 'Tutorials re-enabled! Next run will guide you again.',
+  cueResonanceReady: '⚡ RESONANCE READY! Aim into your partner!',
+  cuePeaTip: '🥜 Bounce off Pea for +45% Speed & +1⚡!',
+  cueChargeResonance: 'Hit foes to charge ⚡ Resonance ({cur}/{max})',
 };
 
 const NL: Dict = {
@@ -544,6 +569,31 @@ const NL: Dict = {
   simAdTitle: 'ANDROID TEST-RECLAME VOORBEELD',
   simAdCancel: 'Reclame Annuleren',
   simAdWait: 'Beloning over {sec}s...',
+
+  // Lil (Feral Foxlet), Pea (Peanut Companion), Squad & Tutorials
+  squadHeading: 'ACTIEF TEAM (KIES 2 HELDEN)',
+  lilTitle: 'Lil — Het Wilde Vosje',
+  lilCardDesc: 'Snelste vosje op het bord (13 stuiters!), Wilde Bloeding-klauwen & 3 houdingen. Vrij na 1e Akte III winst!',
+  lilShort: 'Snel • Wilde Bloeding',
+  lilStancePounce: '🐾 Bespring',
+  lilStanceFoxfire: '🔥 Vossenvuur',
+  lilStanceHowl: '🌙 Gehuil',
+  peaTitle: 'Pea — Pinda-Metgezel',
+  peaCardDesc: 'Speciale 3e pion! Pakt nooit je beurt—teleporteert elke beurt & geeft ENORME snelheids-, stuiter-, +1⚡ & schadeboosts bij botsing!',
+  peaActivePill: '🥜 PEA OP HET BORD',
+  peaEquipOn: '🥜 Pea: ACTIEF',
+  peaEquipOff: '🥜 Pea: OP DE BANK',
+  unlockHeroesSection: 'Vrij te Spelen Helden & Metgezellen (Na 1e Akte III Winst)',
+  lockedBeatAct3: 'Versla Akte III eenmaal',
+  charGuideBtn: '? Gids',
+  tutSkipBtn: 'Tutorial Overslaan →',
+  tutReenableLabel: 'Eerste-Run & Helden-Tutorials',
+  tutReenableDesc: 'Zet de Oefenterrein-tutorial en Helden-uitleg weer aan.',
+  tutReenableBtn: 'Zet Aan',
+  tutReenabledToast: 'Tutorials weer aangezet! Je volgende run legt alles opnieuw uit.',
+  cueResonanceReady: '⚡ RESONANTIE KLAAR! Richt op je partner!',
+  cuePeaTip: '🥜 Stuiter tegen Pea voor +45% Snelheid & +1⚡!',
+  cueChargeResonance: 'Raak vijanden voor ⚡ Resonantie ({cur}/{max})',
 };
 
 const TABLES: Record<Language, Dict> = { en: EN, nl: NL };
@@ -939,6 +989,31 @@ export const SKILL_NL: Record<string, { name: string; description: string; flavo
     name: 'Struikrover-Kasboek',
     description: 'Verdien +35% (+25%/stapel) meer Gouden Kronen uit elk gevecht en elke Schatkluis!',
     flavor: 'Int de tol zelf maar eens voor de verandering.',
+  },
+  relic_peanut_pod: {
+    name: 'Dubbele Pindadop',
+    description: 'VERMENIGVULDIGT PEA! Plaatst +1 extra teleporterende Pea per stapel (tot 4 Pea’s!) & +20% Pea-boostschade!',
+    flavor: 'Eén pinda is een snack. Vier pinda’s zijn een deeltjesversneller.',
+  },
+  roasted_peanuts: {
+    name: 'Honing-Geroosterde Stuiter',
+    description: 'Tegen Pea stuiteren vuurt 3 (+1/stapel) knapperige Nootscherven af en geneest +4 (+2/stapel) Team-HP!',
+    flavor: 'Zoet, zout en licht explosief.',
+  },
+  wild_pounce_claws: {
+    name: 'Scherpe Vosjesklauwen',
+    description: 'Lils snelle treffers slaan TWEEMAAL (+40%/stapel 2e klauwschade) en krijgen +18% Krit-kans!',
+    flavor: 'Te schattig om te blokken, te snel om te ontwijken.',
+  },
+  feral_pack_howl: {
+    name: 'Roedel-Gehuil',
+    description: 'Lils Wilde Bloeding doet +65% schade per stapel en verspreidt 2 Bloeding naar nabije vijanden bij kill!',
+    flavor: 'Het hele bos trilt als een klein vosje brult.',
+  },
+  foxfire_tails: {
+    name: 'Negenstaart Vossenvuur',
+    description: 'Elke 3e stuiter van Lil barst los in Vossenvuur (50×stapel schade binnen 145px) en geeft +1 ⚡ Resonantie!',
+    flavor: 'Laat smaragd-gouden vonken achter op elke kassei.',
   },
 };
 

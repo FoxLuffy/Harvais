@@ -167,8 +167,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       nl: 'Gilde-Magnaat',
     },
     hint: {
-      en: 'Accumulate 250 or more Aether-Cogs in your Forge pouch at once.',
-      nl: 'Verzamel 250 of meer Ether-Tandwielen tegelijk in je Smidse-buidel.',
+      en: 'Accumulate 400 or more Aether-Cogs in your Forge pouch at once.',
+      nl: 'Verzamel 400 of meer Ether-Tandwielen tegelijk in je Smidse-buidel.',
     },
     unlocksRelicId: 'relic_mint_press',
   },
