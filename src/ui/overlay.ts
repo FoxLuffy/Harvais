@@ -16,6 +16,7 @@ import {
   ASCENSION_MODIFIERS,
   CHARACTER_UNLOCK_COSTS,
   ENGINE_MOD_CATALOG,
+  getAscensionMultipliers,
   PIGMENT_CATALOG,
   saveMetaProgress,
 } from '../game/meta';
@@ -495,6 +496,7 @@ export class UIOverlay {
             </span>
           </button>
           <button class="secondary-cta" id="btn-forge">⚒ ${t(lang, 'forgePaletteBtn')} (⚙ ${meta.cogs})</button>
+          <div class="studio-credit">✦ <span>${t(lang, 'madeBy')}</span> ✦</div>
         </div>
       </div>
     `;
@@ -647,6 +649,7 @@ export class UIOverlay {
       <div style="margin-top:auto;display:flex;flex-direction:column;gap:9px;">
         <button class="secondary-cta" id="btn-settings-prologue">📜 ${t(lang, 'replayPrologue')}</button>
         <button class="tutorial-cta" id="btn-settings-tutorial">🎯 ${t(lang, 'replayTutorial')}</button>
+        <div class="studio-credit">${t(lang, 'craftedBy')}</div>
       </div>
     `;
 
@@ -1444,37 +1447,6 @@ export class UIOverlay {
     this.root.querySelector('#btn-skip-tut')?.addEventListener('click', () => {
       this.game.skipInteractiveTutorial();
     });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-pick-hero]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.game.toggleSquadHero(btn.dataset.pickHero as HeroId);
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-guide]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.game.openCharacterGuide(btn.dataset.guide as 'harv' | 'ais' | 'lil' | 'pea');
-      });
-    });
-    this.root.querySelector('#btn-toggle-pea')?.addEventListener('click', () => {
-      this.game.togglePeaEquipped();
-    });
-    this.root.querySelector('#btn-remove-ads')?.addEventListener('click', () => {
-      sfx.unlock();
-      sfx.playUiClick();
-      this.showRemoveAdsModal = true;
-      this.render();
-    });
-    this.root.querySelector('#btn-achievements')?.addEventListener('click', () =>
-      this.game.openAchievements()
-    );
-    this.root.querySelector('#mode-realm')?.addEventListener('click', () =>
-      this.game.setWorldMode('realm')
-    );
-    this.root.querySelector('#mode-endless')?.addEventListener('click', () =>
-      this.game.setWorldMode('endless')
-    );
-    this.root.querySelector('#mode-hell')?.addEventListener('click', () =>
-      this.game.setWorldMode('hell')
-    );
     this.root.querySelector('#btn-settings')?.addEventListener('click', () => {
       sfx.playUiClick();
       this.showSettingsModal = true;
@@ -1547,7 +1519,7 @@ export class UIOverlay {
 
     const currentNode = getMapNode(map, map.currentNodeId);
     const reachableIds = new Set(currentNode && currentNode.cleared ? currentNode.nextIds : []);
-    const isFreshActEntry = currentNode && currentNode.row === 0 && !currentNode.cleared && run.actIndex > 0;
+    const isFreshActEntry = Boolean(run.awaitingActStart);
 
     const biomeTitles: Record<string, Record<Language, string>> = {
       turnpike: { en: 'The Cobblestone Turnpike', nl: 'De Kasseien-Tolweg' },
@@ -1831,7 +1803,9 @@ export class UIOverlay {
   private renderRestScreen(): void {
     const lang = this.lang();
     const { run } = this.game;
-    const healAmt = Math.round(run.partyMaxHp * 0.5);
+    const restRatio = getAscensionMultipliers(run.ascension).restHealRatio;
+    const healPct = Math.round(restRatio * 100);
+    const healAmt = Math.round(run.partyMaxHp * restRatio);
 
     this.root.innerHTML = `
       <div class="modal-screen">
@@ -1859,7 +1833,7 @@ export class UIOverlay {
               : `
                 <button class="event-choice-btn" data-rest="heal">
                   <span class="ec-title">🔧 ${t(lang, 'restHealTitle')}</span>
-                  <span class="ec-hint">${t(lang, 'restHealDesc', { heal: healAmt })}</span>
+                  <span class="ec-hint">${t(lang, 'restHealDesc', { pct: healPct, heal: healAmt })}</span>
                 </button>
                 <button class="event-choice-btn" data-rest="upgrade">
                   <span class="ec-title">⚒️ ${t(lang, 'restUpgradeTitle')}</span>
@@ -1958,17 +1932,28 @@ export class UIOverlay {
         </div>
 
         <div class="draft-list">
-          ${cardsHtml}
+          ${
+            run.draftChoices.length > 0
+              ? cardsHtml
+              : `
+                <div class="slate-box" style="text-align:center;border-color:#fde047;padding:18px 14px;">
+                  <div style="font-size:34px;margin-bottom:6px;">👑</div>
+                  <h3 style="font-size:17px;">${t(lang, 'draftMaxedTitle')}</h3>
+                  <p style="margin-top:6px;font-size:12px;color:#e2e8f0;">${t(lang, 'draftMaxedDesc')}</p>
+                </div>
+                <button class="primary-cta" id="btn-draft-skip">✦ ${t(lang, 'draftMaxedClaim')}</button>
+              `
+          }
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${
-            run.rerollsLeft > 0
+            run.draftChoices.length > 0 && run.rerollsLeft > 0
               ? `<button class="secondary-cta" id="btn-reroll">🎲 ${t(lang, 'rerollDraft', { left: run.rerollsLeft })}</button>`
               : ''
           }
           ${
-            !run.adDraftRerollUsedThisDraft
+            run.draftChoices.length > 0 && !run.adDraftRerollUsedThisDraft
               ? `<button class="tutorial-cta" id="btn-ad-reroll">${
                   monetization.isAdFree() ? t(lang, 'adFreeRerollBtn') : t(lang, 'adRerollBtn')
                 }</button>`
@@ -1983,6 +1968,10 @@ export class UIOverlay {
         this.game.pickDraftSkill(btn.dataset.skill!);
       });
     });
+
+    this.root.querySelector('#btn-draft-skip')?.addEventListener('click', () =>
+      this.game.skipEmptyDraft()
+    );
 
     this.root.querySelector('#btn-reroll')?.addEventListener('click', () =>
       this.game.rerollDraft()
@@ -2009,6 +1998,8 @@ export class UIOverlay {
       ? getVictoryEpilogue(meta.victories, isTrueWin, run.worldMode, isDevilWin)[lang]
       : null;
 
+    const squadNames = this.game.heroes.map((h) => h.name).join(' & ');
+
     this.root.innerHTML = `
       <div class="modal-screen" style="justify-content:center;text-align:center;">
         <div class="title-kicker">${
@@ -2032,7 +2023,7 @@ export class UIOverlay {
         <div class="title-tagline">
           ${
             victory
-              ? t(lang, 'victorySub', { asc: run.ascension })
+              ? t(lang, 'victorySub', { squad: squadNames || 'Harv & Ais', stage: stageTitle, asc: run.ascension })
               : t(lang, 'defeatSub', { stage: stageLabel, title: stageTitle, reason: run.endReason ?? '' })
           }
         </div>
@@ -2060,7 +2051,7 @@ export class UIOverlay {
               : `<p>${t(lang, 'stageReached')}: <b>${stageLabel} — ${stageTitle}</b></p>`
           }
           <p>${t(lang, 'ascTier')}: <b>Ascension ${run.ascension}</b> ${
-            victory && run.ascension < 10 ? `<span style="color:#4ade80;">${t(lang, 'nextAscUnlocked')}</span>` : ''
+            victory && run.unlockedNextAscension ? `<span style="color:#4ade80;">${t(lang, 'nextAscUnlocked')}</span>` : ''
           }</p>
           <p>${t(lang, 'skillsDrafted')}: <b>${totalSkills}</b></p>
           <p style="color:#fcd34d;margin-top:4px;font-weight:800;">${t(lang, 'cogsBanked', { run: run.cogsEarnedThisRun, total: meta.cogs })}</p>
@@ -2068,7 +2059,7 @@ export class UIOverlay {
 
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${
-            !victory && !run.reviveUsedThisRun
+            !victory && !run.reviveUsedThisRun && !run.adDoubleCogsClaimed
               ? `<button class="tutorial-cta" id="btn-ad-revive" style="border-color:#4ade80;color:#bbf7d0;">${
                   monetization.isAdFree() ? t(lang, 'adFreeReviveBtn') : t(lang, 'adReviveBtn')
                 }</button>`

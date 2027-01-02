@@ -690,8 +690,8 @@ export const CYCLE_PROLOGUES: Record<number, StorySequence> = {
         portraitIcon: '🌌',
         accentColor: '#e879f9',
         text: {
-          en: 'Twice fallen, twice restored—now the veil is paper-thin. The Chromatic Key resonates inside Ais’s palette from the moment you mount the Iron-Steed: Secret Act IV (The Astral Scriptorium) awaits beyond The Sovereign Engine!',
-          nl: 'Tweemaal gevallen, tweemaal hersteld—nu is de sluier flinterdun. De Chromatische Sleutel vibreert al vanaf de start in Ais’ palet: Geheime Akte IV (Het Astraal Scriptorium) wacht voorbij De Soevereine Motor!',
+          en: 'Twice fallen, twice restored—now the veil is paper-thin. Hidden Side-Door Secret Rifts crack open along arena walls after battles: claim a Chromatic Key from a Secret Boss, then smash The Sovereign Engine to breach Secret Act IV (The Astral Scriptorium)!',
+          nl: 'Tweemaal gevallen, tweemaal hersteld—nu is de sluier flinterdun. Verborgen Geheime Zijdeur-Kloven scheuren na gevechten open langs de arenamuur: pak een Chromatische Sleutel van een Geheime Baas en breek voorbij De Soevereine Motor naar Geheime Akte IV!',
         },
       },
       {
@@ -890,11 +890,11 @@ export function getVictoryEpilogue(
   return {
     en: {
       title: `CHRONICLE ${victoriesAfterWin} COMPLETE — THE ASTRAL GATE HUMS`,
-      body: 'Once more the Iron Crown falls! Your Chromatic Resonance has weakened the sky-seal: claim a Chromatic Key from a Secret Rift (or march forth on Cycle III+) to breach SECRET ACT IV: THE ASTRAL SCRIPTORIUM and face The Eternal Archivist!',
+      body: 'Once more the Iron Crown falls! Watch the arena side walls after mid-act battles for a flickering Secret Rift—defeat its Secret Boss for a Chromatic Key to breach SECRET ACT IV: THE ASTRAL SCRIPTORIUM and face The Eternal Archivist!',
     },
     nl: {
       title: `KRONIEK ${victoriesAfterWin} VOLTOOID — DE ASTRALE POORT ZOEMT`,
-      body: 'Opnieuw valt de IJzeren Kroon! Jullie Resonantie heeft het hemelzegel verzwakt: bemachtig een Chromatische Sleutel in een Geheime Kloof (of start Cyclus III+) om GEHEIME AKTE IV: HET ASTRAAL SCRIPTORIUM binnen te dringen!',
+      body: 'Opnieuw valt de IJzeren Kroon! Let na gevechten op flikkerende Geheime Zijdeur-Kloven in de arenamuur—versla de Geheime Baas voor een Chromatische Sleutel om GEHEIME AKTE IV: HET ASTRAAL SCRIPTORIUM binnen te dringen!',
     },
   };
 }

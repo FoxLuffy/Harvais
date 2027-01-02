@@ -280,7 +280,13 @@ export class ArenaRenderer {
       this.drawLiveComboBadge(ctx, data.comboCount, data.turnDamageDealt, data.time);
     }
     if (data.phase === 'aim' || data.phase === 'launch') {
-      this.drawResonanceMeter(ctx, data.resonanceCharge, data.resonanceMaxCharge, data.time);
+      this.drawResonanceMeter(
+        ctx,
+        data.resonanceCharge,
+        data.resonanceMaxCharge,
+        data.resonanceLabel,
+        data.time
+      );
     }
 
     ctx.restore();
@@ -321,6 +327,7 @@ export class ArenaRenderer {
     ctx: CanvasRenderingContext2D,
     charge: number,
     maxCharge: number,
+    label: string,
     time: number
   ): void {
     const ready = charge >= maxCharge;
@@ -356,7 +363,7 @@ export class ArenaRenderer {
     ctx.font = '900 9.5px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(ready ? '⚡ RESONANCE READY!' : `⚡ CHARGE ${charge}/${maxCharge}`, 0, -5);
+    ctx.fillText(`⚡ ${label}`, 0, -5);
 
     ctx.restore();
   }

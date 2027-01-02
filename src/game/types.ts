@@ -200,6 +200,7 @@ export interface PhysicsBody {
   maxBounces: number;
   teleportCooldown: number;
   laserCooldown: number;
+  pendulumCooldown?: number;
   immovable?: boolean;
 }
 
@@ -287,6 +288,7 @@ export interface EnemyIntent {
   range?: number;
   description: string;
   summonKind?: EnemyArchetype;
+  armorGain?: number;
   gridCells?: Array<{ x: number; y: number; r: number }>;
 }
 
@@ -568,6 +570,8 @@ export interface RunState {
   tutorial: TutorialState;
   worldMap: WorldMapAct | null;
   actIndex: number; // 0..3
+  awaitingActStart: boolean;
+  unlockedNextAscension: boolean;
   currentNodeType: MapNodeType;
   pendingPostDraftExit: boolean;
   activeEvent: WorldEventDef | null;

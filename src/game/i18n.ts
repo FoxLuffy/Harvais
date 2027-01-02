@@ -5,6 +5,13 @@ type Dict = Record<string, string>;
 const EN: Dict = {
   // General & Title
   kicker: 'A Tech-ieval Slingshot Roguelike',
+  madeBy: 'Made by Atelier Bungle',
+  craftedBy: 'Crafted by Atelier Bungle',
+  chargeCanvas: 'CHARGE {cur}/{max}',
+  draftMaxedTitle: 'ALL RELICS MAXED!',
+  draftMaxedDesc: 'Your build has reached peak synergy—every eligible relic is already at maximum level!',
+  draftMaxedClaim: 'Claim +45 🪙 & +15 HP → Continue',
+  eventPaletteRes: 'Prismatic pigment surges through your squad! Gained {skill} (took 10 HP burn).',
   tagline: 'Dual-hero billiard physics, volatile pigments & game-breaking synergies. Alternate Harv & Ais every turn and collide them for Resonance Combos!',
   cogsLabel: 'Aether-Cogs',
   sfxOn: 'SFX On',
@@ -86,7 +93,7 @@ const EN: Dict = {
   defeatKicker: 'IRON-STEED STALLED',
   victoryTitle: 'VICTORY!',
   defeatTitle: 'DEFEATED',
-  victorySub: 'Harv & Ais shattered The Sovereign Engine on Ascension {asc}!',
+  victorySub: '{squad} conquered {stage} on Ascension {asc}!',
   defeatSub: 'Stopped at {stage} ({title}). {reason}',
   ledgerTitle: 'Expedition Ledger',
   stageReached: 'Stage Reached',
@@ -161,7 +168,7 @@ const EN: Dict = {
   restTitle: 'Take a Breather',
   restDesc: 'Smoke curls from Harv’s exhaust while Ais mixes fresh pigments beside the fire. Choose one camp action:',
   restHealTitle: 'Tune & Repair',
-  restHealDesc: 'Restore 50% of Max Party HP (+{heal} HP).',
+  restHealDesc: 'Restore {pct}% of Max Party HP (+{heal} HP).',
   restUpgradeTitle: 'Overclock a Relic',
   restUpgradeDesc: 'Upgrade 1 random owned Skill (+1 stack), or gain a new Skill if none owned.',
   restScavengeTitle: 'Scavenge the Turnpike',
@@ -319,6 +326,13 @@ const EN: Dict = {
 const NL: Dict = {
   // General & Title
   kicker: 'Een Tech-ievel Katapult-Roguelike',
+  madeBy: 'Gemaakt door Atelier Bungle',
+  craftedBy: 'Met liefde gemaakt door Atelier Bungle',
+  chargeCanvas: 'LADING {cur}/{max}',
+  draftMaxedTitle: 'ALLE RELIEKEN MAX!',
+  draftMaxedDesc: 'Je build heeft pieksynergie bereikt—alle beschikbare relieken zijn al op maximaal niveau!',
+  draftMaxedClaim: 'Claim +45 🪙 & +15 HP → Doorgaan',
+  eventPaletteRes: 'Prismatisch pigment stroomt door je team! Je kreeg {skill} (10 HP brandschade).',
   tagline: 'Twee helden, biljartfysica, vluchtige pigmenten & kapotsterke synergieën. Wissel elke beurt verplicht tussen Harv & Ais en bots ze op elkaar voor Resonantie-Combo’s!',
   cogsLabel: 'Ether-Tandwielen',
   sfxOn: 'Geluid Aan',
@@ -400,7 +414,7 @@ const NL: Dict = {
   defeatKicker: 'IJZERROS AFGESLAGEN',
   victoryTitle: 'OVERWINNING!',
   defeatTitle: 'VERSLAGEN',
-  victorySub: 'Harv & Ais verbrijzelden De Soevereine Motor op Ascensie {asc}!',
+  victorySub: '{squad} veroverden {stage} op Ascensie {asc}!',
   defeatSub: 'Gestopt bij {stage} ({title}). {reason}',
   ledgerTitle: 'Expeditie-Logboek',
   stageReached: 'Bereikte Fase',
@@ -475,7 +489,7 @@ const NL: Dict = {
   restTitle: 'Even Op Adem Komen',
   restDesc: 'Rook kringelt uit Harvs uitlaat terwijl Ais verse pigmenten mengt bij het vuur. Kies één kampactie:',
   restHealTitle: 'Sleutelen & Repareren',
-  restHealDesc: 'Herstel 50% van Max Team-HP (+{heal} HP).',
+  restHealDesc: 'Herstel {pct}% van Max Team-HP (+{heal} HP).',
   restUpgradeTitle: 'Reliek Overklokken',
   restUpgradeDesc: 'Upgrade 1 willekeurig eigen Reliek (+1 stapel), of krijg een nieuw Reliek.',
   restScavengeTitle: 'Langs de Weg Zoeken',
@@ -750,15 +764,15 @@ export const UPGRADE_NL: Record<string, { name: string; description: string }> =
 };
 
 export const ASCENSION_NL: Array<{ title: string; effect: string }> = [
-  { title: 'Ascensie 0 — Leerlingrit', effect: 'Royale genezing (45%), hoog machtsplafond, direct leuk en vergevingsgezind.' },
+  { title: 'Ascensie 0 — Leerlingrit', effect: 'Geen automatische genezing na gevechten (0 HP). Gebruik Rustplekken, Winkels & Relieken!' },
   { title: 'Ascensie 1 — Zwaar IJzer', effect: 'Vijanden krijgen +15% Max HP.' },
   { title: 'Ascensie 2 — Geslepen Kling', effect: 'Vijandelijke aanvallen doen +15% schade.' },
-  { title: 'Ascensie 3 — Gildebelasting', effect: 'Genezing na gevechten verlaagd naar 32%.' },
+  { title: 'Ascensie 3 — Gildebelasting', effect: 'Winkelprijzen tijdens runs zijn 20% hoger.' },
   { title: 'Ascensie 4 — Elite-Patrouilles', effect: 'Meer gevechten bevatten Elite-vijanden met affixen.' },
   { title: 'Ascensie 5 — Strak Schema', effect: 'Par-beurtbonus is 1 beurt krapper.' },
   { title: 'Ascensie 6 — Gepantserde Bastions', effect: 'Eindbazen en Elites starten met extra Rune-Pantser.' },
   { title: 'Ascensie 7 — Overklokte Vijanden', effect: 'Vijanden krijgen totaal +35% Max HP & +25% schade.' },
-  { title: 'Ascensie 8 — Verschroeide Rantsoenen', effect: 'Genezing na gevechten verlaagd naar 22%.' },
+  { title: 'Ascensie 8 — Verschroeide Rantsoenen', effect: 'Rustplekken herstellen 35% HP i.p.v. 50%.' },
   { title: 'Ascensie 9 — Soeverein Decreet', effect: 'Eindbazen krijgen extra versterkingen & hardere fases.' },
   { title: 'Ascensie 10 — Grootmeester van de IJzeren Kroon', effect: 'Vijanden +55% HP, +40% schade, overal Elites. Pure glorie.' },
 ];
@@ -816,7 +830,7 @@ export const SKILL_NL: Record<string, { name: string; description: string; flavo
   },
   scrap_vampirism: {
     name: 'Ether-Hevel',
-    description: 'Een vijand verslaan geneest 5 (+3/stapel) Team-HP en geeft +3 Ether-Tandwielen.',
+    description: 'Een vijand verslaan geneest 5 (+3/stapel) Team-HP en geeft +6 Gouden Kronen.',
     flavor: 'Eerst bergen, later rouwen.',
   },
   voltaic_axle: {
@@ -911,7 +925,7 @@ export const SKILL_NL: Record<string, { name: string; description: string; flavo
   },
   golden_gearbox: {
     name: 'Gouden Tandwielkast',
-    description: '+1% totale schade per 5 Ether-Tandwielen in je bezit (schaalt per stapel, tot +120%/stapel!).',
+    description: '+1% totale schade per 4 Gouden Kronen (🪙) in je bezit (schaalt per stapel, tot +120%/stapel!).',
     flavor: 'Blijkt dat geld WEL kinetische energie koopt.',
   },
   chromatic_siphon: {

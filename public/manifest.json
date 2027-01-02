@@ -1,7 +1,7 @@
 {
   "name": "HARVAIS — Tech-ieval Slingshot Roguelike",
   "short_name": "HARVAIS",
-  "description": "A turn-based tech-ieval slingshot roguelike starring Harv the Piston Paladin and Ais the Chromamancer.",
+  "description": "A turn-based tech-ieval slingshot roguelike by Atelier Bungle, starring Harv the Piston Paladin and Ais the Chromamancer.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",

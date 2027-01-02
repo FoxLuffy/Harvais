@@ -113,26 +113,33 @@ button:active {
   display: flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 44%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: rgba(212, 163, 89, 0.14);
   border: 1px solid rgba(212, 163, 89, 0.55);
   border-radius: 8px;
-  padding: 2px 7px;
-  font-size: 11px;
+  padding: 2px 6px;
+  font-size: 10.5px;
   font-weight: 800;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   color: var(--brass-bright);
 }
 
 .stage-pill .turn-tag {
   color: var(--text-dim);
   font-weight: 600;
-  font-size: 10px;
+  font-size: 9.5px;
+  flex-shrink: 0;
 }
 
 .hud-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .mini-btn {
@@ -140,12 +147,13 @@ button:active {
   border: 1px solid rgba(212, 163, 89, 0.45);
   color: var(--text-main);
   border-radius: 8px;
-  padding: 3px 7px;
-  font-size: 11px;
+  padding: 3px 6px;
+  font-size: 10.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  white-space: nowrap;
 }
 
 .mini-btn.cog-pill {
@@ -700,15 +708,27 @@ button:active {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 
 .pigment-pills {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 1px;
+}
+
+.pigment-pills::-webkit-scrollbar {
+  display: none;
 }
 
 .pig-btn {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -719,6 +739,7 @@ button:active {
   background: rgba(20, 16, 30, 0.9);
   border: 1.5px solid rgba(255, 255, 255, 0.2);
   color: var(--text-dim);
+  white-space: nowrap;
 }
 
 .pig-btn.active {
@@ -733,11 +754,14 @@ button:active {
 }
 
 .phase-hint {
-  font-size: 10px;
+  flex-shrink: 1;
+  max-width: 44%;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--brass-bright);
   letter-spacing: 0.2px;
   text-align: right;
+  line-height: 1.2;
 }
 
 /* ===================================================
@@ -1066,8 +1090,23 @@ button:active {
 
 .tab-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.studio-credit {
+  text-align: center;
+  font-family: Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: rgba(212, 163, 89, 0.88);
+  padding: 4px 0 2px;
+}
+
+.studio-credit span {
+  color: var(--brass-bright);
+  font-weight: 900;
 }
 
 .tab-btn {

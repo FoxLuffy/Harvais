@@ -140,6 +140,8 @@ export class HarvaisGame {
   private resonanceCooldown = 0;
   private exitLaunchInFlight = false;
   private exitGateTransitioning = false;
+  private exitGateTimerId: number | null = null;
+  private adRequestInFlight = false;
   private mapReturnScreen: RunState['screen'] = 'playing';
   private achReturnScreen: RunState['screen'] = 'title';
   private storyQueue: StorySequence[] = [];
@@ -238,6 +240,8 @@ export class HarvaisGame {
       },
       worldMap: null,
       actIndex: 0,
+      awaitingActStart: false,
+      unlockedNextAscension: false,
       currentNodeType: 'combat',
       pendingPostDraftExit: false,
       activeEvent: null,
@@ -278,6 +282,14 @@ export class HarvaisGame {
   // NAVIGATION & META ACTIONS
   // =========================================================
 
+  private cancelPendingExitTransition(): void {
+    if (this.exitGateTimerId !== null) {
+      window.clearTimeout(this.exitGateTimerId);
+      this.exitGateTimerId = null;
+    }
+    this.exitGateTransitioning = false;
+  }
+
   public persistActiveRun(): void {
     if (this.run.tutorial.active) return;
     if (
@@ -286,6 +298,10 @@ export class HarvaisGame {
       this.run.screen === 'victory' ||
       this.run.screen === 'defeat'
     ) {
+      return;
+    }
+    // Never overwrite a clean turn-start checkpoint mid-launch or mid-enemy-turn!
+    if (this.run.screen === 'playing' && (this.run.phase === 'launch' || this.run.phase === 'enemy_turn')) {
       return;
     }
     const snapshot: SavedRunSnapshot = {
@@ -297,10 +313,6 @@ export class HarvaisGame {
         bannerText: null,
         bannerSubtext: null,
         bannerTimer: 0,
-        phase:
-          this.run.phase === 'launch' || this.run.phase === 'enemy_turn' || this.run.phase === 'stage_clear'
-            ? 'aim'
-            : this.run.phase,
       },
       currentStage: this.currentStage,
       heroes: this.heroes.map((h) => ({ ...h, vx: 0, vy: 0 })),
@@ -347,6 +359,7 @@ export class HarvaisGame {
   public abandonSavedRun(): void {
     sfx.unlock();
     sfx.playUiClick();
+    this.cancelPendingExitTransition();
     clearActiveRunSnapshot();
     this.savedRunPreview = null;
     this.run = this.createInitialRunState();
@@ -358,6 +371,7 @@ export class HarvaisGame {
   public resetAllProgress(): void {
     sfx.unlock();
     sfx.playDefeat();
+    this.cancelPendingExitTransition();
     resetAllStoredProgress();
     monetization.resetLocalTestPurchase();
     this.meta = createDefaultMeta();
@@ -372,6 +386,9 @@ export class HarvaisGame {
   public openScreen(screen: RunState['screen']): void {
     sfx.unlock();
     sfx.playUiClick();
+    if (screen !== 'playing') {
+      this.cancelPendingExitTransition();
+    }
     if (screen === 'title' && !this.run.tutorial.active && this.run.worldMap) {
       // Save active run when returning to title so user can resume anytime!
       this.persistActiveRun();
@@ -443,6 +460,7 @@ export class HarvaisGame {
   public openAchievements(): void {
     sfx.unlock();
     sfx.playUiClick();
+    this.cancelPendingExitTransition();
     if (this.run.screen !== 'achievements') {
       this.achReturnScreen = this.run.screen;
     }
@@ -531,11 +549,11 @@ export class HarvaisGame {
     sfx.playUiClick();
     const [a, b] = this.meta.selectedDuo;
     if (a === heroId || b === heroId) {
-      // Keep at least 2 heroes; clicking an already selected hero moves it to lead slot
+      // Clicking an already-active hero swaps it to lead slot
       this.meta.selectedDuo = a === heroId ? [a, b] : [b, a];
     } else {
-      // Replace second slot with newly picked hero
-      this.meta.selectedDuo = [a, heroId];
+      // FIFO rotation so every 2-hero combo ([harv,ais], [ais,lil], [lil,harv]) is 1 tap away!
+      this.meta.selectedDuo = [b, heroId];
     }
     saveMetaProgress(this.meta);
     this.setupPreviewArena();
@@ -654,6 +672,7 @@ export class HarvaisGame {
     }
 
     clearActiveRunSnapshot();
+    this.cancelPendingExitTransition();
     this.savedRunPreview = null;
     this.storyQueue = [];
     const isFirstRun = this.meta.totalRuns === 0;
@@ -725,6 +744,7 @@ export class HarvaisGame {
     if (!this.run.worldMap || this.run.tutorial.active) return;
     sfx.unlock();
     sfx.playUiClick();
+    this.cancelPendingExitTransition();
     if (this.run.screen !== 'world_map') {
       this.mapReturnScreen = this.run.screen;
     }
@@ -752,6 +772,7 @@ export class HarvaisGame {
   public startTutorial(): void {
     sfx.unlock();
     sfx.playUiClick();
+    this.cancelPendingExitTransition();
     this.run = this.createInitialRunState();
     this.run.screen = 'playing';
     this.run.partyMaxHp = 160;
@@ -771,6 +792,10 @@ export class HarvaisGame {
     ais.x = 345;
     ais.y = 700;
     this.heroes = [harv, ais];
+    this.peas = [];
+    this.exitGates = [];
+    this.bonusOrbs = [];
+    this.exitLaunchInFlight = false;
 
     this.currentStage = {
       biome: 'turnpike',
@@ -828,7 +853,7 @@ export class HarvaisGame {
     if (this.run.lockedHero === heroId) {
       sfx.unlock();
       sfx.playUiClick();
-      const activeName = this.run.selectedHero === 'harv' ? 'Harv' : 'Ais';
+      const activeName = this.getHero(this.run.selectedHero)?.name ?? 'Harv';
       const lockedHeroEntity = this.getHero(heroId);
       if (lockedHeroEntity) {
         this.spawnFloat(
@@ -869,7 +894,20 @@ export class HarvaisGame {
       this.run.rerollsLeft += 1;
     }
     this.run.draftChoices = [];
+    this.advanceAfterDraft();
+  }
 
+  public skipEmptyDraft(): void {
+    sfx.unlock();
+    sfx.playStageClear();
+    this.run.gold += 45;
+    this.run.goldEarnedThisRun += 45;
+    this.healParty(15);
+    this.run.draftChoices = [];
+    this.advanceAfterDraft();
+  }
+
+  private advanceAfterDraft(): void {
     // Boss defeated? Advance to next Act World Map, Act IV, Endless Loop, or Victory!
     if (this.run.currentNodeType === 'boss') {
       if (this.run.worldMode === 'endless') {
@@ -879,6 +917,7 @@ export class HarvaisGame {
           saveMetaProgress(this.meta);
         }
         this.run.worldMap = generateActMap(this.run.actIndex, this.meta.victories, 'endless');
+        this.run.awaitingActStart = true;
         this.run.currentNodeType = 'combat';
         this.run.screen = 'world_map';
         this.mapReturnScreen = 'playing';
@@ -896,6 +935,7 @@ export class HarvaisGame {
             this.run.actIndex = 3;
             this.run.secretActEntered = true;
             this.run.worldMap = generateActMap(3, this.meta.victories, 'hell');
+            this.run.awaitingActStart = true;
             this.run.currentNodeType = 'combat';
             this.run.screen = 'world_map';
             this.mapReturnScreen = 'playing';
@@ -913,6 +953,7 @@ export class HarvaisGame {
           this.run.actIndex = 3;
           this.run.secretActEntered = true;
           this.run.worldMap = generateActMap(3, this.meta.victories, 'realm');
+          this.run.awaitingActStart = true;
           this.run.currentNodeType = 'combat';
           this.run.screen = 'world_map';
           this.mapReturnScreen = 'playing';
@@ -925,6 +966,7 @@ export class HarvaisGame {
       }
       this.run.actIndex++;
       this.run.worldMap = generateActMap(this.run.actIndex, this.meta.victories, this.run.worldMode);
+      this.run.awaitingActStart = true;
       this.run.currentNodeType = 'combat';
       this.run.screen = 'world_map';
       this.mapReturnScreen = 'playing';
@@ -1071,6 +1113,7 @@ export class HarvaisGame {
     if (!node) return;
 
     this.run.worldMap.currentNodeId = node.id;
+    this.run.awaitingActStart = false;
     node.visited = true;
     this.run.currentNodeType = node.type;
     this.exitGates = [];
@@ -1192,7 +1235,13 @@ export class HarvaisGame {
         const name = lang === 'nl' && SKILL_NL[id] ? SKILL_NL[id].name : def.name;
         this.pushToast('⚒️', t(lang, 'eventDupRes', { skill: name, lvl: this.run.skills[id] }), undefined, '#38bdf8', 3.5);
       } else {
-        const fallback = rollDraftChoices(this.run.skills, this.meta, false)[0];
+        const fallback = rollDraftChoices(
+          this.run.skills,
+          this.meta,
+          false,
+          this.getActiveHeroIds(),
+          this.isPeaActive()
+        )[0];
         if (fallback) this.run.skills[fallback.id] = 1;
       }
     }
@@ -1227,14 +1276,37 @@ export class HarvaisGame {
       return amt;
     };
 
-    const grantRandomSkill = (rarityFilter?: 'rare' | 'legendary' | 'any'): string => {
-      const pool = SKILL_POOL.filter((s) => {
+    const grantRandomSkill = (
+      rarityFilter?: 'rare' | 'legendary' | 'any',
+      preferredTags?: Array<SkillDef['tag']>
+    ): string => {
+      const activeHeroes = this.getActiveHeroIds();
+      const peaOn = this.isPeaActive();
+      const isEligible = (s: SkillDef) => {
         if ((this.run.skills[s.id] ?? 0) >= s.maxStacks) return false;
         if (s.unlockCost && !this.meta.unlockedRelics.includes(s.id)) return false;
-        if (rarityFilter === 'rare') return s.rarity === 'rare' || s.rarity === 'legendary';
+        if (s.requiresHero === 'pea' && !peaOn) return false;
+        if (s.requiresHero && s.requiresHero !== 'pea' && !activeHeroes.includes(s.requiresHero)) return false;
+        if (s.tag === 'HARV' && !activeHeroes.includes('harv')) return false;
+        if (s.tag === 'AIS' && !activeHeroes.includes('ais')) return false;
+        if (s.tag === 'LIL' && !activeHeroes.includes('lil')) return false;
+        if (s.tag === 'PEA' && !peaOn) return false;
+        return true;
+      };
+      let pool = SKILL_POOL.filter((s) => {
+        if (!isEligible(s)) return false;
+        if (rarityFilter === 'rare' && s.rarity !== 'rare' && s.rarity !== 'legendary') return false;
+        if (preferredTags && preferredTags.length > 0 && !preferredTags.includes(s.tag)) return false;
         return true;
       });
-      const picked = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : SKILL_POOL[0];
+      if (pool.length === 0) {
+        pool = SKILL_POOL.filter(isEligible);
+      }
+      if (pool.length === 0) {
+        const fallbackGold = grantGold(40);
+        return `+${fallbackGold} 🪙`;
+      }
+      const picked = pool[Math.floor(Math.random() * pool.length)];
       this.run.skills[picked.id] = (this.run.skills[picked.id] ?? 0) + 1;
       return lang === 'nl' && SKILL_NL[picked.id] ? SKILL_NL[picked.id].name : picked.name;
     };
@@ -1306,9 +1378,17 @@ export class HarvaisGame {
       case 'pray_momentum': {
         takeEventHp(14);
         this.run.activeEvent = null;
-        this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, choiceId === 'pray_momentum');
+        this.run.draftChoices = rollDraftChoices(
+          this.run.skills,
+          this.meta,
+          choiceId === 'pray_momentum',
+          this.getActiveHeroIds(),
+          this.isPeaActive()
+        );
+        this.run.adDraftRerollUsedThisDraft = false;
         this.run.pendingPostDraftExit = true;
         this.run.screen = 'draft';
+        this.persistActiveRun();
         this.emitUI();
         return;
       }
@@ -1331,8 +1411,8 @@ export class HarvaisGame {
       }
       case 'immerse_palette': {
         takeEventHp(10);
-        const skill = grantRandomSkill('any');
-        this.run.eventResultText = t(lang, 'eventDipRes', { skill });
+        const skill = grantRandomSkill('any', ['SYNERGY', 'AIS']);
+        this.run.eventResultText = t(lang, 'eventPaletteRes', { skill });
         break;
       }
       case 'wash_wounds': {
@@ -1348,6 +1428,7 @@ export class HarvaisGame {
       }
     }
 
+    this.persistActiveRun();
     this.emitUI();
   }
 
@@ -1383,98 +1464,178 @@ export class HarvaisGame {
         const name = lang === 'nl' && SKILL_NL[id] ? SKILL_NL[id].name : def.name;
         this.run.eventResultText = t(lang, 'eventDupRes', { skill: name, lvl: this.run.skills[id] });
       } else {
-        const choices = rollDraftChoices(this.run.skills, this.meta, false);
-        const picked = choices[0] ?? SKILL_POOL[0];
-        this.run.skills[picked.id] = 1;
-        const name = lang === 'nl' && SKILL_NL[picked.id] ? SKILL_NL[picked.id].name : picked.name;
-        this.run.eventResultText = t(lang, 'eventDupEmptyRes', { skill: name });
+        const choices = rollDraftChoices(
+          this.run.skills,
+          this.meta,
+          false,
+          this.getActiveHeroIds(),
+          this.isPeaActive()
+        );
+        const picked = choices[0];
+        if (picked) {
+          this.run.skills[picked.id] = 1;
+          const name = lang === 'nl' && SKILL_NL[picked.id] ? SKILL_NL[picked.id].name : picked.name;
+          this.run.eventResultText = t(lang, 'eventDupEmptyRes', { skill: name });
+        } else {
+          this.run.gold += 50;
+          this.run.goldEarnedThisRun += 50;
+          this.run.eventResultText = t(lang, 'eventGoldRes', { gold: 50 });
+        }
       }
     } else {
       this.run.gold += 60;
       this.run.goldEarnedThisRun += 60;
       this.run.eventResultText = t(lang, 'eventGoldRes', { gold: 60 });
     }
+    this.persistActiveRun();
     this.emitUI();
   }
 
   public claimTreasureDraft(): void {
     sfx.unlock();
     sfx.playStageClear();
-    this.run.draftChoices = rollDraftChoices(this.run.skills, this.meta, true);
-    this.run.adDraftRerollUsedThisDraft = false;
-    this.run.pendingPostDraftExit = true;
-    this.run.screen = 'draft';
-    this.emitUI();
-  }
-
-  public async adRerollDraft(): Promise<void> {
-    if (this.run.adDraftRerollUsedThisDraft || this.run.screen !== 'draft') return;
-    sfx.unlock();
-    const ok = await monetization.showRewardedAd(t(this.meta.language, 'adRerollLabel'));
-    if (!ok) return;
-    this.run.adDraftRerollUsedThisDraft = true;
-    sfx.playStageClear();
-    const highRarity =
-      this.run.currentNodeType === 'boss' ||
-      this.run.currentNodeType === 'elite' ||
-      this.run.currentNodeType === 'secret' ||
-      this.run.currentNodeType === 'treasure';
     this.run.draftChoices = rollDraftChoices(
       this.run.skills,
       this.meta,
-      highRarity,
+      true,
       this.getActiveHeroIds(),
       this.isPeaActive()
     );
-    this.emitUI();
-  }
-
-  public async adReviveParty(): Promise<void> {
-    if (this.run.reviveUsedThisRun || this.run.screen !== 'defeat') return;
-    sfx.unlock();
-    const ok = await monetization.showRewardedAd(t(this.meta.language, 'adReviveLabel'));
-    if (!ok) return;
-    this.run.reviveUsedThisRun = true;
-    this.run.screen = 'playing';
-    const isExitRevive =
-      this.exitGates.length > 0 && this.enemies.filter((e) => e.active).length === 0;
-    this.run.phase = isExitRevive ? 'exit_select' : 'aim';
-    this.exitLaunchInFlight = false;
-    this.exitGateTransitioning = false;
-    this.run.partyHp = Math.max(25, Math.round(this.run.partyMaxHp * 0.45));
-    this.run.partyShield += 15;
-    this.run.endReason = undefined;
-    sfx.playStageClear();
-    this.spawnShockwave(270, 520, 260, '#4ade80', 6);
-    this.pushToast('⚡', t(this.meta.language, 'adReviveSuccess'), undefined, '#4ade80', 3.5);
+    this.run.adDraftRerollUsedThisDraft = false;
+    this.run.pendingPostDraftExit = true;
+    this.run.screen = 'draft';
     this.persistActiveRun();
     this.emitUI();
   }
 
+  public async adRerollDraft(): Promise<void> {
+    if (this.adRequestInFlight || this.run.adDraftRerollUsedThisDraft || this.run.screen !== 'draft') return;
+    this.adRequestInFlight = true;
+    try {
+      sfx.unlock();
+      const ok = await monetization.showRewardedAd(t(this.meta.language, 'adRerollLabel'));
+      if (!ok) return;
+      this.run.adDraftRerollUsedThisDraft = true;
+      sfx.playStageClear();
+      const highRarity =
+        this.run.currentNodeType === 'boss' ||
+        this.run.currentNodeType === 'elite' ||
+        this.run.currentNodeType === 'secret' ||
+        this.run.currentNodeType === 'treasure';
+      this.run.draftChoices = rollDraftChoices(
+        this.run.skills,
+        this.meta,
+        highRarity,
+        this.getActiveHeroIds(),
+        this.isPeaActive()
+      );
+      this.persistActiveRun();
+      this.emitUI();
+    } finally {
+      this.adRequestInFlight = false;
+    }
+  }
+
+  public async adReviveParty(): Promise<void> {
+    if (
+      this.adRequestInFlight ||
+      this.run.reviveUsedThisRun ||
+      this.run.adDoubleCogsClaimed ||
+      this.run.screen !== 'defeat'
+    ) {
+      return;
+    }
+    this.adRequestInFlight = true;
+    try {
+      sfx.unlock();
+      const ok = await monetization.showRewardedAd(t(this.meta.language, 'adReviveLabel'));
+      if (!ok) return;
+      this.run.reviveUsedThisRun = true;
+      this.run.screen = 'playing';
+      this.run.partyHp = Math.max(25, Math.round(this.run.partyMaxHp * 0.45));
+      this.run.partyShield += 15;
+      this.run.endReason = undefined;
+      for (const h of this.heroes) {
+        h.vx = 0;
+        h.vy = 0;
+      }
+      for (const e of this.enemies) {
+        e.vx = 0;
+        e.vy = 0;
+      }
+      this.afterimages = [];
+      this.enemyTurnQueue = [];
+      this.exitLaunchInFlight = false;
+      this.exitGateTransitioning = false;
+
+      const isExitRevive =
+        this.exitGates.length > 0 && this.enemies.filter((e) => e.active).length === 0;
+      if (isExitRevive) {
+        this.run.phase = 'exit_select';
+      } else if (this.enemies.every((e) => !e.active)) {
+        // Player died from the last enemy's Volatile blast -> clear stage cleanly!
+        this.enterStageClear();
+        this.spawnShockwave(270, 520, 260, '#4ade80', 6);
+        this.pushToast('⚡', t(this.meta.language, 'adReviveSuccess'), undefined, '#4ade80', 3.5);
+        this.persistActiveRun();
+        this.emitUI();
+        return;
+      } else {
+        this.run.phase = 'aim';
+        for (const e of this.enemies) {
+          if (e.active) this.refreshEnemyIntent(e);
+        }
+      }
+      sfx.playStageClear();
+      this.spawnShockwave(270, 520, 260, '#4ade80', 6);
+      this.pushToast('⚡', t(this.meta.language, 'adReviveSuccess'), undefined, '#4ade80', 3.5);
+      this.persistActiveRun();
+      this.emitUI();
+    } finally {
+      this.adRequestInFlight = false;
+    }
+  }
+
   public async adDoubleEndCogs(): Promise<void> {
-    if (this.run.adDoubleCogsClaimed || this.run.cogsEarnedThisRun <= 0) return;
-    sfx.unlock();
-    const ok = await monetization.showRewardedAd(t(this.meta.language, 'adDoubleCogsLabel'));
-    if (!ok) return;
-    this.run.adDoubleCogsClaimed = true;
-    const bonus = this.run.cogsEarnedThisRun;
-    this.run.cogsEarnedThisRun += bonus;
-    this.meta.cogs += bonus;
-    saveMetaProgress(this.meta);
-    this.checkCogAchievement();
-    sfx.playStageClear();
-    this.pushToast('⚙', `+${bonus} ${t(this.meta.language, 'cogsLabel')}!`, undefined, '#fde047', 4.0);
-    this.emitUI();
+    if (this.adRequestInFlight || this.run.adDoubleCogsClaimed || this.run.cogsEarnedThisRun <= 0) return;
+    this.adRequestInFlight = true;
+    try {
+      sfx.unlock();
+      const ok = await monetization.showRewardedAd(t(this.meta.language, 'adDoubleCogsLabel'));
+      if (!ok) return;
+      this.run.adDoubleCogsClaimed = true;
+      const bonus = this.run.cogsEarnedThisRun;
+      this.run.cogsEarnedThisRun += bonus;
+      this.meta.cogs += bonus;
+      saveMetaProgress(this.meta);
+      this.checkCogAchievement();
+      sfx.playStageClear();
+      this.pushToast('⚙', `+${bonus} ${t(this.meta.language, 'cogsLabel')}!`, undefined, '#fde047', 4.0);
+      this.emitUI();
+    } finally {
+      this.adRequestInFlight = false;
+    }
   }
 
   public async startNewRunAfterEnd(): Promise<void> {
-    // Natural-break Interstitial ONLY after completing/ending a run (skipped automatically if Ad-Free!)
-    await monetization.showInterstitial(t(this.meta.language, 'adInterstitialLabel'));
+    if (this.adRequestInFlight) return;
+    this.adRequestInFlight = true;
+    try {
+      await monetization.showInterstitial(t(this.meta.language, 'adInterstitialLabel'));
+    } finally {
+      this.adRequestInFlight = false;
+    }
     this.startNewRun();
   }
 
   public async returnToTitleAfterEnd(): Promise<void> {
-    await monetization.showInterstitial(t(this.meta.language, 'adInterstitialLabel'));
+    if (this.adRequestInFlight) return;
+    this.adRequestInFlight = true;
+    try {
+      await monetization.showInterstitial(t(this.meta.language, 'adInterstitialLabel'));
+    } finally {
+      this.adRequestInFlight = false;
+    }
     this.openScreen('title');
   }
 
@@ -1503,14 +1664,21 @@ export class HarvaisGame {
     for (let i = 0; i < this.peas.length; i++) {
       const pea = this.peas[i];
       let chosenX = 270;
-      let chosenY = 500;
-      for (let attempt = 0; attempt < 24; attempt++) {
+      let chosenY = 560;
+      for (let attempt = 0; attempt < 36; attempt++) {
         const cx = ARENA_BOUNDS.left + 68 + Math.random() * (ARENA_BOUNDS.right - ARENA_BOUNDS.left - 136);
         const cy = ARENA_BOUNDS.top + 135 + Math.random() * (ARENA_BOUNDS.bottom - ARENA_BOUNDS.top - 290);
         const overlapsHero = this.heroes.some((h) => dist(cx, cy, h.x, h.y) < h.radius + 46);
         const overlapsEnemy = this.enemies.some((e) => e.active && dist(cx, cy, e.x, e.y) < e.radius + 46);
         const overlapsPea = this.peas.some((other, oi) => oi < i && dist(cx, cy, other.x, other.y) < 72);
-        const overlapsObs = this.obstacles.some((o) => dist(cx, cy, o.x, o.y) < (o.radius ?? 45) + 34);
+        const overlapsObs = this.obstacles.some((o) => {
+          if (o.w && o.h) {
+            const halfW = o.w * 0.5 + pea.radius + 18;
+            const halfH = o.h * 0.5 + pea.radius + 18;
+            return Math.abs(cx - o.x) < halfW && Math.abs(cy - o.y) < halfH;
+          }
+          return dist(cx, cy, o.x, o.y) < (o.radius ?? 45) + 34;
+        });
         if (!overlapsHero && !overlapsEnemy && !overlapsPea && !overlapsObs) {
           chosenX = cx;
           chosenY = cy;
@@ -1641,23 +1809,7 @@ export class HarvaisGame {
         elitePromotions--;
       }
       const enemy = createEnemy(s.archetype, s.x, s.y, this.run.ascension, makeElite, this.heroes);
-      if (isHell) {
-        // Highway to Hell is noticeably tougher than the standard Realm!
-        enemy.maxHp = Math.round(enemy.maxHp * 1.24);
-        enemy.hp = enemy.maxHp;
-        if (enemy.intent.damage > 0) {
-          enemy.intent.damage = Math.round(enemy.intent.damage * 1.18);
-        }
-      } else if (isEndless && this.run.actIndex > 0) {
-        // Endless Mode scales progressively every Act!
-        const hpScale = 1 + this.run.actIndex * 0.24;
-        const dmgScale = 1 + this.run.actIndex * 0.14;
-        enemy.maxHp = Math.round(enemy.maxHp * hpScale);
-        enemy.hp = enemy.maxHp;
-        if (enemy.intent.damage > 0) {
-          enemy.intent.damage = Math.round(enemy.intent.damage * dmgScale);
-        }
-      }
+      this.applyModeScalingToEnemy(enemy);
       return enemy;
     });
 
@@ -1669,7 +1821,9 @@ export class HarvaisGame {
           : this.currentStage.biome === 'bazaar'
           ? 'signal_mage'
           : 'mecha_guard';
-      this.enemies.push(createEnemy(addType, 270, 380, this.run.ascension, true, this.heroes));
+      const bossAdd = createEnemy(addType, 270, 380, this.run.ascension, true, this.heroes);
+      this.applyModeScalingToEnemy(bossAdd);
+      this.enemies.push(bossAdd);
     }
 
     // Apply start-of-turn shield & spawn Pea companion(s)!
@@ -1690,6 +1844,34 @@ export class HarvaisGame {
     }
   }
 
+  private applyModeScalingToEnemy(enemy: EnemyEntity): void {
+    if (this.run.worldMode === 'hell') {
+      enemy.maxHp = Math.round(enemy.maxHp * 1.24);
+      enemy.hp = enemy.maxHp;
+    } else if (this.run.worldMode === 'endless' && this.run.actIndex > 0) {
+      const hpScale = 1 + this.run.actIndex * 0.24;
+      enemy.maxHp = Math.round(enemy.maxHp * hpScale);
+      enemy.hp = enemy.maxHp;
+    }
+    this.refreshEnemyIntent(enemy);
+  }
+
+  private refreshEnemyIntent(enemy: EnemyEntity): void {
+    enemy.intent = computeEnemyIntent(enemy, this.heroes, this.run.ascension);
+    if (this.run.tutorial.active) {
+      if (enemy.intent.damage > 4) enemy.intent.damage = 4;
+      return;
+    }
+    if (enemy.intent.damage > 0) {
+      if (this.run.worldMode === 'hell') {
+        enemy.intent.damage = Math.round(enemy.intent.damage * 1.18);
+      } else if (this.run.worldMode === 'endless' && this.run.actIndex > 0) {
+        const dmgScale = 1 + this.run.actIndex * 0.14;
+        enemy.intent.damage = Math.round(enemy.intent.damage * dmgScale);
+      }
+    }
+  }
+
   private applyTurnStartEffects(): void {
     const aegis = this.skillRank('wax_seal_aegis');
     if (aegis > 0) {
@@ -1700,11 +1882,12 @@ export class HarvaisGame {
       this.run.partyShield += 18;
     }
 
-    // Tick Harv's coated turns
-    const harv = this.getHero('harv');
-    if (harv && harv.coatedTurns > 0) {
-      harv.coatedTurns--;
-      if (harv.coatedTurns <= 0) harv.coatedPigment = null;
+    // Tick coated pigment turns on all heroes (Harv or Lil coated by Resonance / Mural Ricochet)
+    for (const h of this.heroes) {
+      if (h.coatedTurns > 0) {
+        h.coatedTurns--;
+        if (h.coatedTurns <= 0) h.coatedPigment = null;
+      }
     }
   }
 
@@ -1930,13 +2113,13 @@ export class HarvaisGame {
       this.pointerId = null;
       sfx.stopAimCharge();
 
-      if (this.aimActive && this.aimPullRatio >= 0.14) {
+      if (this.canAimNow() && this.aimActive && this.aimPullRatio >= 0.14) {
         if (this.run.phase === 'exit_select') {
           this.launchExitShot(this.aimDirX, this.aimDirY, this.aimPullRatio);
         } else {
           this.launchSelectedHero(this.aimDirX, this.aimDirY, this.aimPullRatio);
         }
-      } else {
+      } else if (this.canAimNow()) {
         // It was a tap! Check if user tapped the other hero (quick switch) or an enemy (inspect tooltip)
         this.handleArenaTap(this.dragStartX, this.dragStartY);
       }
@@ -2056,8 +2239,14 @@ export class HarvaisGame {
       const fxY = chosen.y ?? ARENA_BOUNDS.top + 8;
       this.spawnShockwave(fxX, fxY, 95, chosen.color, 5);
       this.spawnParticles(fxX, fxY, 24, chosen.color, 100, 320, 'shard');
-      setTimeout(() => {
-        if (this.run.phase === 'exit_select') {
+      this.exitGateTimerId = window.setTimeout(() => {
+        this.exitGateTimerId = null;
+        if (
+          this.run.screen === 'playing' &&
+          this.run.phase === 'exit_select' &&
+          this.exitGateTransitioning
+        ) {
+          this.exitGateTransitioning = false;
           this.enterMapNode(chosen.nodeId);
         }
       }, 280);
@@ -2186,7 +2375,11 @@ export class HarvaisGame {
       hero.x - dirX * hero.radius,
       hero.y - dirY * hero.radius,
       14,
-      hero.heroId === 'harv' ? '#f97316' : PIGMENT_CATALOG[hero.activePigment].color,
+      hero.heroId === 'harv'
+        ? '#f97316'
+        : hero.heroId === 'lil'
+        ? '#fb923c'
+        : PIGMENT_CATALOG[hero.activePigment].color,
       90,
       280,
       'spark'
@@ -2453,7 +2646,19 @@ export class HarvaisGame {
         this.run.ricochetChargeStacks++;
       }
       sfx.playBounce(this.totalBouncesThisTurn, false);
-      this.spawnParticles(x, y, 7, hero.heroId === 'harv' ? '#fbbf24' : PIGMENT_CATALOG[hero.activePigment].color, 70, 220, 'spark');
+      this.spawnParticles(
+        x,
+        y,
+        7,
+        hero.heroId === 'harv'
+          ? '#fbbf24'
+          : hero.heroId === 'lil'
+          ? '#fb923c'
+          : PIGMENT_CATALOG[hero.activePigment].color,
+        70,
+        220,
+        'spark'
+      );
 
       // Check Painted Wall Ricochet bonus
       const hitWallPaint = this.paintedWalls.find(
@@ -2465,7 +2670,7 @@ export class HarvaisGame {
         const boost = 1 + 0.3 * this.skillRank('painted_ricochet');
         hero.vx *= boost;
         hero.vy *= boost;
-        if (hero.heroId === 'harv') {
+        if (hero.heroId !== 'ais') {
           hero.coatedPigment = hitWallPaint.pigment;
           hero.coatedTurns = 2;
         }
@@ -2637,7 +2842,6 @@ export class HarvaisGame {
       if (barony > 0 && this.afterimages.length < 16) {
         const count = 1 + barony;
         const pig = this.getHero('ais')?.activePigment ?? 'crimson';
-        const prismLens = this.skillRank('relic_prism_lens') > 0 ? 2 : 1;
         for (let i = 0; i < count; i++) {
           const ang = (i * Math.PI * 2) / count + Math.random();
           this.afterimages.push({
@@ -2657,7 +2861,7 @@ export class HarvaisGame {
             teleportCooldown: 0,
             laserCooldown: 0,
             pigment: pig,
-            damage: Math.round(15 * this.getPigmentDamageMult() * prismLens),
+            damage: Math.round(15 * this.getPigmentDamageMult()),
             life: 1.0,
             maxLife: 1.0,
             hitIds: new Set<string>(),
@@ -2885,6 +3089,14 @@ export class HarvaisGame {
     const pigment = ais?.activePigment ?? 'crimson';
     const pigInfo = PIGMENT_CATALOG[pigment];
 
+    const resRadiusScale = this.skillRank('relic_precharged_cap') > 0 ? 1.1 : 1;
+    const resDmgMult =
+      (1 +
+        perpRank * 0.45 +
+        this.skillRank('dynamo_alternator') * 0.15 +
+        this.skillRank('relic_echo_capacitor') * 0.25) *
+      (sparkplug > 0 ? 1.5 : 1);
+
     if (partner.heroId === 'lil') {
       // ANY HERO hits Lil -> FOXFIRE RICOCHET! Launches Lil at 1.55x speed with a Foxfire Shockwave!
       const pDir = norm({
@@ -2894,15 +3106,19 @@ export class HarvaisGame {
       const foxSpeed = Math.max(1520, Math.hypot(partner.vx, partner.vy) * (1.55 + perpRank * 0.3));
       partner.vx = pDir.x * foxSpeed;
       partner.vy = pDir.y * foxSpeed;
-      const waveRadius = 185 + perpRank * 25;
-      const waveDmg = Math.round(30 * (1 + perpRank * 0.45 + this.skillRank('dynamo_alternator') * 0.15) * (sparkplug > 0 ? 1.5 : 1));
+      const waveRadius = (185 + perpRank * 25) * resRadiusScale;
+      const waveDmg = Math.round(30 * resDmgMult);
       this.spawnShockwave(partner.x, partner.y, waveRadius, '#fb923c', 6);
       this.spawnParticles(partner.x, partner.y, 26, '#fb923c', 120, 380, 'shard');
       this.spawnFloat(x, y - 24, '🦊 FOXFIRE RICOCHET!', '#fb923c', 1.25, true, 'LIL 1.55× DASH');
       for (const e of this.enemies) {
         if (e.active && dist(partner.x, partner.y, e.x, e.y) <= waveRadius + e.radius) {
-          e.bleedStacks += 2;
+          e.bleedStacks = Math.min(10, e.bleedStacks + 2);
           this.dealDamageToEnemy(e, waveDmg, '#fdba74', true, 'FOXFIRE!');
+          if (sparkplug > 0 && e.active) {
+            this.applyPigmentToEnemy(e, 'crimson', 1);
+            this.triggerPigmentReaction(e, striker, 1.2, 'SPARKPLUG!');
+          }
         }
       }
     } else if (striker.heroId === 'lil') {
@@ -2915,12 +3131,18 @@ export class HarvaisGame {
       partner.vx = pDir.x * boostSpeed;
       partner.vy = pDir.y * boostSpeed;
       partner.maxBounces += 1;
-      this.spawnShockwave(partner.x, partner.y, 180, '#fb923c', 5);
+      const waveRadius = (180 + perpRank * 22) * resRadiusScale;
+      const waveDmg = Math.round(24 * resDmgMult);
+      this.spawnShockwave(partner.x, partner.y, waveRadius, '#fb923c', 5);
       this.spawnFloat(x, y - 24, '🐾 FERAL FRENZY!', '#fde047', 1.2, true, '+35% SPD & BLEED AOE');
       for (const e of this.enemies) {
-        if (e.active && dist(partner.x, partner.y, e.x, e.y) <= 180 + e.radius) {
-          e.bleedStacks += 2;
-          this.dealDamageToEnemy(e, 24, '#fca5a5', true, 'BLEED +2');
+        if (e.active && dist(partner.x, partner.y, e.x, e.y) <= waveRadius + e.radius) {
+          e.bleedStacks = Math.min(10, e.bleedStacks + 2);
+          this.dealDamageToEnemy(e, waveDmg, '#fca5a5', true, 'BLEED +2');
+          if (sparkplug > 0 && e.active) {
+            this.applyPigmentToEnemy(e, 'cobalt', 1);
+            this.triggerPigmentReaction(e, striker, 1.2, 'SPARKPLUG!');
+          }
         }
       }
     } else if (harvHitAis) {
@@ -2936,14 +3158,8 @@ export class HarvaisGame {
       partner.vx = pDir.x * billiardSpeed;
       partner.vy = pDir.y * billiardSpeed;
 
-      const waveRadius =
-        (175 + perpRank * 25) * (this.skillRank('relic_precharged_cap') > 0 ? 1.1 : 1);
-      const waveDmg = Math.round(
-        26 *
-          this.getPigmentDamageMult() *
-          (1 + perpRank * 0.45 + this.skillRank('dynamo_alternator') * 0.15 + this.skillRank('relic_echo_capacitor') * 0.25) *
-          (sparkplug > 0 ? 1.5 : 1)
-      );
+      const waveRadius = (175 + perpRank * 25) * resRadiusScale;
+      const waveDmg = Math.round(26 * this.getPigmentDamageMult() * resDmgMult);
       this.spawnShockwave(partner.x, partner.y, waveRadius, pigInfo.color, 6);
       this.spawnShockwave(partner.x, partner.y, waveRadius * 0.72, '#fde047', 3);
       this.spawnParticles(partner.x, partner.y, 26, pigInfo.color, 110, 360, 'shard');
@@ -3189,6 +3405,8 @@ export class HarvaisGame {
       ? '#fde047'
       : hero.heroId === 'harv'
       ? '#fbbf24'
+      : hero.heroId === 'lil'
+      ? '#fb923c'
       : PIGMENT_CATALOG[hero.activePigment].glow;
 
     this.dealDamageToEnemy(enemy, finalDmg, hitColor, isCrit);
@@ -3317,9 +3535,11 @@ export class HarvaisGame {
     enemy.pigment = null;
     enemy.pigmentStacks = 0;
 
-    this.run.reactionCountThisTurn++;
-    if (this.run.reactionCountThisTurn >= 4) {
-      this.unlockAchievement('ach_chromatic_chain');
+    if (overrideLabel !== 'OVERPRESSURE!') {
+      this.run.reactionCountThisTurn++;
+      if (this.run.reactionCountThisTurn >= 4) {
+        this.unlockAchievement('ach_chromatic_chain');
+      }
     }
     const siphonRank = this.skillRank('chromatic_siphon');
     if (siphonRank > 0) {
@@ -3538,7 +3758,7 @@ export class HarvaisGame {
           ? t(this.meta.language, 'archivistPhase2Sub')
           : t(this.meta.language, 'phase2Sub');
       this.showBanner(p2Title, p2Sub);
-      enemy.intent = computeEnemyIntent(enemy, this.heroes, this.run.ascension);
+      this.refreshEnemyIntent(enemy);
     }
 
     if (enemy.hp <= 0) {
@@ -3763,6 +3983,10 @@ export class HarvaisGame {
   }
 
   private updateEnemyTurn(dt: number): void {
+    if (this.enemies.every((e) => !e.active)) {
+      this.enterStageClear();
+      return;
+    }
     this.enemyTurnDelay -= dt;
     if (this.enemyTurnDelay > 0) return;
 
@@ -3785,14 +4009,11 @@ export class HarvaisGame {
       this.applyTurnStartEffects();
       // Pea teleports to a fresh tactical spot EVERY turn!
       this.spawnOrTeleportPeas(true);
-      // Refresh intents for every surviving enemy
+      // Refresh intents for every surviving enemy (preserving Hell & Endless scaling!)
       for (const e of this.enemies) {
         if (e.active) {
           e.intentIndex++;
-          e.intent = computeEnemyIntent(e, this.heroes, this.run.ascension);
-          if (this.run.tutorial.active && e.intent.damage > 4) {
-            e.intent.damage = 4;
-          }
+          this.refreshEnemyIntent(e);
         }
       }
 
@@ -3814,6 +4035,10 @@ export class HarvaisGame {
     }
 
     this.executeEnemyIntent(enemy);
+    if (this.run.screen === 'playing' && this.enemies.every((e) => !e.active)) {
+      this.enterStageClear();
+      return;
+    }
     this.enemyTurnDelay = 0.36;
   }
 
@@ -3839,6 +4064,7 @@ export class HarvaisGame {
       }
       if (hit) this.damageParty(intent.damage, enemy.name);
       if (enemy.archetype === 'mecha_guard') enemy.armor += 10;
+      if (enemy.archetype === 'chrono_sentinel') enemy.armor += 12;
     } else if (intent.type === 'charge_line') {
       const startX = enemy.x;
       const startY = enemy.y;
@@ -3906,7 +4132,7 @@ export class HarvaisGame {
       }
       if (hits > 0) this.damageParty(intent.damage, enemy.name);
     } else if (intent.type === 'summon' && intent.summonKind) {
-      enemy.armor += 16;
+      enemy.armor += intent.armorGain ?? 16;
       if (this.enemies.filter((e) => e.active).length < 6) {
         const summoned = createEnemy(
           intent.summonKind,
@@ -3916,16 +4142,21 @@ export class HarvaisGame {
           false,
           this.heroes
         );
+        this.applyModeScalingToEnemy(summoned);
         this.enemies.push(summoned);
         this.spawnShockwave(summoned.x, summoned.y, 54, '#c084fc', 3.5);
         this.spawnFloat(summoned.x, summoned.y - 24, 'REINFORCEMENT!', '#e9d5ff', 0.95);
       }
     } else if (intent.type === 'shield_wall') {
-      const boss = this.enemies.find((e) => e.active && e.isBoss);
-      if (boss) {
-        boss.armor += 14;
-        this.spawnLightning(enemy.x, enemy.y, boss.x, boss.y, '#38bdf8');
-        this.spawnFloat(boss.x, boss.y - 40, '+14 ARMOR', '#7dd3fc', 0.95);
+      const targetAlly =
+        this.enemies.find((e) => e.active && e.isBoss) ??
+        this.enemies
+          .filter((e) => e.active && e.id !== enemy.id)
+          .sort((a, b) => b.maxHp - a.maxHp)[0];
+      if (targetAlly) {
+        targetAlly.armor += 14;
+        this.spawnLightning(enemy.x, enemy.y, targetAlly.x, targetAlly.y, '#38bdf8');
+        this.spawnFloat(targetAlly.x, targetAlly.y - 40, '+14 ARMOR', '#7dd3fc', 0.95);
       }
     }
   }
@@ -3964,8 +4195,8 @@ export class HarvaisGame {
         this.enemies.push(dummy);
       }
     } else if (tut.step === 2) {
-      // Move to Step 3 once Resonance triggered (or after trying)
-      if (tut.resonanceDone || this.run.turnNumber >= 4) {
+      // Move to Step 3 once Resonance triggered (or after 1 retry attempt)
+      if (tut.resonanceDone || this.run.turnNumber >= 5) {
         tut.step = 3;
       } else {
         // Keep Harv aligned to try Resonance again cleanly
@@ -4228,12 +4459,14 @@ export class HarvaisGame {
     this.run.cogsEarnedThisRun += bonus;
     this.meta.cogs += bonus;
 
+    this.run.unlockedNextAscension = false;
     if (
       this.run.ascension === this.meta.highestAscensionUnlocked &&
       this.meta.highestAscensionUnlocked < 10
     ) {
       this.meta.highestAscensionUnlocked++;
       this.meta.selectedAscension = this.meta.highestAscensionUnlocked;
+      this.run.unlockedNextAscension = true;
     }
 
     saveMetaProgress(this.meta);
@@ -4244,8 +4477,10 @@ export class HarvaisGame {
   private triggerDefeat(reason: string): void {
     if (this.run.screen === 'defeat') return;
     sfx.playDefeat();
-    clearActiveRunSnapshot();
-    this.savedRunPreview = null;
+    if (!this.run.tutorial.active) {
+      clearActiveRunSnapshot();
+      this.savedRunPreview = null;
+    }
     this.run.screen = 'defeat';
     this.run.endReason = reason;
     this.run.adDoubleCogsClaimed = false;
@@ -4329,7 +4564,7 @@ export class HarvaisGame {
     const out: Array<{ def: SkillDef; stacks: number }> = [];
     for (const [id, stacks] of Object.entries(this.run.skills)) {
       if (stacks > 0) {
-        const def = this.run.draftChoices.find((d) => d.id === id);
+        const def = getSkillById(id);
         if (def) out.push({ def, stacks });
       }
     }
@@ -4359,7 +4594,10 @@ export class HarvaisGame {
       resonanceLabel:
         this.run.resonanceCharge >= this.run.resonanceMaxCharge
           ? t(this.meta.language, 'resonanceCanvas')
-          : `${this.run.resonanceCharge}/${this.run.resonanceMaxCharge} CHARGE`,
+          : t(this.meta.language, 'chargeCanvas', {
+              cur: this.run.resonanceCharge,
+              max: this.run.resonanceMaxCharge,
+            }),
       restingLabel: t(this.meta.language, 'restingBadge'),
       enemies: this.enemies,
       afterimages: this.afterimages,

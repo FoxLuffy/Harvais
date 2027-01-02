@@ -667,6 +667,7 @@ export function computeEnemyIntent(
           angle,
           radius: 36,
           summonKind: 'steam_goblin',
+          armorGain: 18,
           description: 'Raises Toll Barrier (+18 Armor) & summons a Steam-Goblin.',
         };
       }
@@ -742,6 +743,7 @@ export function computeEnemyIntent(
           angle,
           radius: 36,
           summonKind: 'drone_hawk',
+          armorGain: 16,
           description: 'Deploys a Clockwork Drone-Hawk & refreshes +16 Armor.',
         };
       }
@@ -828,6 +830,7 @@ export function computeEnemyIntent(
             angle,
             radius: 36,
             summonKind: 'shield_node',
+            armorGain: 16,
             description: 'Phase 1 — Deploys an Aegis Relay Pylon & reinforces Armor.',
           };
         }
@@ -953,6 +956,7 @@ export function computeEnemyIntent(
           angle,
           radius: 36,
           summonKind: 'boiler_hound',
+          armorGain: 18,
           description: 'Tempers +18 Armor & unleashes an Iron Boiler-Hound.',
         };
       }
@@ -1071,6 +1075,7 @@ export function computeEnemyIntent(
             angle,
             radius: 36,
             summonKind: 'arch_censor',
+            armorGain: 22,
             description: 'Phase 1 — Rewrites +22 Armor & manifests an Astral Arch-Censor.',
           };
         }
@@ -1213,6 +1218,7 @@ export function computeEnemyIntent(
           angle,
           radius: 36,
           summonKind: 'hell_imp',
+          armorGain: 20,
           description: 'Reinforces +20 Armor & summons a Brimstone Biker-Imp!',
         };
       }
@@ -1257,6 +1263,7 @@ export function computeEnemyIntent(
           angle,
           radius: 36,
           summonKind: 'cinder_drone',
+          armorGain: 24,
           description: 'Stacks +24 Gold-Obsidian Armor & launches a Cinder-Wing Drone!',
         };
       }
@@ -1300,6 +1307,7 @@ export function computeEnemyIntent(
           angle,
           radius: 36,
           summonKind: 'shield_node',
+          armorGain: 24,
           description: 'Deploys an Infernal Aegis Pylon & stacks +24 Armor!',
         };
       }
@@ -1346,6 +1354,7 @@ export function computeEnemyIntent(
             angle,
             radius: 36,
             summonKind: 'contract_demon',
+            armorGain: 28,
             description: 'Phase 1 — Signs +28 Hell-Armor & summons a Contract Demon!',
           };
         }

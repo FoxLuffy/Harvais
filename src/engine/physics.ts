@@ -154,6 +154,9 @@ export function stepPhysics(
       if (!b.active) continue;
       if (b.teleportCooldown > 0) b.teleportCooldown = Math.max(0, b.teleportCooldown - subDt);
       if (b.laserCooldown > 0) b.laserCooldown = Math.max(0, b.laserCooldown - subDt);
+      if (b.pendulumCooldown && b.pendulumCooldown > 0) {
+        b.pendulumCooldown = Math.max(0, b.pendulumCooldown - subDt);
+      }
 
       if (!b.immovable) {
         b.x += b.vx * subDt;
@@ -295,9 +298,9 @@ export function stepPhysics(
           const minDist = b.radius + obs.radius;
           const dSq = dx * dx + dy * dy;
           if (dSq < minDist * minDist) {
-            const d = Math.max(0.001, Math.sqrt(dSq));
-            const nx = dx / d;
-            const ny = dy / d;
+            const d = dSq > 1e-6 ? Math.sqrt(dSq) : 0;
+            const nx = d > 0 ? dx / d : 1;
+            const ny = d > 0 ? dy / d : 0;
             const overlap = minDist - d;
             if (!b.immovable) {
               b.x += nx * overlap;
@@ -328,9 +331,9 @@ export function stepPhysics(
           const minDist = b.radius + obs.radius;
           const dSq = dx * dx + dy * dy;
           if (dSq < minDist * minDist) {
-            const d = Math.max(0.001, Math.sqrt(dSq));
-            const nx = dx / d;
-            const ny = dy / d;
+            const d = dSq > 1e-6 ? Math.sqrt(dSq) : 0;
+            const nx = d > 0 ? dx / d : 1;
+            const ny = d > 0 ? dy / d : 0;
             const overlap = minDist - d;
             if (!b.immovable) {
               b.x += nx * overlap;
@@ -343,7 +346,8 @@ export function stepPhysics(
               const rvx = b.vx - pvx;
               const rvy = b.vy - pvy;
               const vn = rvx * nx + rvy * ny;
-              if (vn < 0) {
+              if (vn < 0 && !(b.pendulumCooldown && b.pendulumCooldown > 0)) {
+                b.pendulumCooldown = 0.25;
                 const rest = 1.15;
                 b.vx -= (1 + rest) * vn * nx;
                 b.vy -= (1 + rest) * vn * ny;
@@ -470,9 +474,9 @@ export function stepPhysics(
         const dSq = dx * dx + dy * dy;
 
         if (dSq < minDist * minDist) {
-          const d = Math.max(0.001, Math.sqrt(dSq));
-          const nx = dx / d;
-          const ny = dy / d;
+          const d = dSq > 1e-6 ? Math.sqrt(dSq) : 0;
+          const nx = d > 0 ? dx / d : 1;
+          const ny = d > 0 ? dy / d : 0;
           const overlap = minDist - d;
 
           // Afterimage does not push enemies physically heavily, just deals chromatic strike & reflects lightly
